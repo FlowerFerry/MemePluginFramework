@@ -4,9 +4,11 @@
 #include <mmpfpp/external/plugin_registrar.h>
 
 #include <algorithm>
+#include <chrono>
 #include <memory>
 #include <new>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace mmp = mmpfpp::internal;
@@ -581,6 +583,98 @@ TEST_CASE("manager - uninstall callback fires on unload", "[manager][callback]")
     REQUIRE(mgr->unload("plug1") == 0);
     REQUIRE(unloaded == 1);
     REQUIRE(unloaded_object == "test.object");
+}
+
+TEST_CASE("manager - busy unload does not notify and keeps the plugin usable", "[manager][callback]")
+{
+    auto mgr = std::make_shared<mmp::manager>();
+    REQUIRE(mgr->init_plugin("plug1", good_plugin_init) == 0);
+
+    int uninstalled = 0;
+    mgr->register_uninstall_callback("caller", "test.type",
+        [&](const memepp::string_view&, const memepp::string_view&) { ++uninstalled; });
+
+    mmp::app_service_adapter app;
+    test_factory factory;
+
+    auto [obj, ec] = mgr->create_object("test.object", "plug1", app, factory);
+    REQUIRE(ec == 0);
+    REQUIRE(obj != nullptr);
+
+    // Busy: nothing is torn down, so the host must not be notified.
+    REQUIRE(mgr->unload("plug1") == MGEC__BUSY);
+    REQUIRE(uninstalled == 0);
+
+    // A failed unload must leave the plugin usable.
+    auto [obj2, ec2] = mgr->create_object("test.object", "plug1", app, factory);
+    REQUIRE(ec2 == 0);
+    REQUIRE(obj2 != nullptr);
+    obj2.reset();
+
+    obj.reset();
+    REQUIRE(mgr->unload("plug1") == 0);
+    REQUIRE(uninstalled == 1);
+}
+
+TEST_CASE("manager - unload with timeout waits for the last object", "[manager][callback]")
+{
+    auto mgr = std::make_shared<mmp::manager>();
+    REQUIRE(mgr->init_plugin("plug1", good_plugin_init) == 0);
+
+    int uninstalled = 0;
+    mgr->register_uninstall_callback("caller", "test.type",
+        [&](const memepp::string_view&, const memepp::string_view&) { ++uninstalled; });
+
+    mmp::app_service_adapter app;
+    test_factory factory;
+
+    auto [obj, ec] = mgr->create_object("test.object", "plug1", app, factory);
+    REQUIRE(ec == 0);
+
+    std::shared_ptr<test_adapter> holder = obj;
+    obj.reset();
+    std::thread releaser([o = std::move(holder)]() mutable {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        o.reset();
+    });
+
+    const auto start = std::chrono::steady_clock::now();
+    auto rc = mgr->unload("plug1", std::chrono::milliseconds(3000));
+    const auto elapsed = std::chrono::steady_clock::now() - start;
+
+    releaser.join();
+
+    REQUIRE(rc == 0);
+    REQUIRE(elapsed >= std::chrono::milliseconds(50));
+    REQUIRE(uninstalled == 1);
+}
+
+TEST_CASE("manager - unload with timeout reports busy when the object stays alive", "[manager][callback]")
+{
+    auto mgr = std::make_shared<mmp::manager>();
+    REQUIRE(mgr->init_plugin("plug1", good_plugin_init) == 0);
+
+    int uninstalled = 0;
+    mgr->register_uninstall_callback("caller", "test.type",
+        [&](const memepp::string_view&, const memepp::string_view&) { ++uninstalled; });
+
+    mmp::app_service_adapter app;
+    test_factory factory;
+
+    auto [obj, ec] = mgr->create_object("test.object", "plug1", app, factory);
+    REQUIRE(ec == 0);
+
+    const auto start = std::chrono::steady_clock::now();
+    auto rc = mgr->unload("plug1", std::chrono::milliseconds(100));
+    const auto elapsed = std::chrono::steady_clock::now() - start;
+
+    REQUIRE(rc == MGEC__BUSY);
+    REQUIRE(elapsed >= std::chrono::milliseconds(50));
+    REQUIRE(uninstalled == 0);
+
+    obj.reset();
+    REQUIRE(mgr->unload("plug1") == 0);
+    REQUIRE(uninstalled == 1);
 }
 
 TEST_CASE("manager - throwing callbacks do not break init/unload", "[manager][callback]")

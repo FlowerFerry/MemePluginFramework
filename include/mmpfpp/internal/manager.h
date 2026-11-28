@@ -12,6 +12,7 @@
 #include <map>
 #include <tuple>
 #include <mutex>
+#include <chrono>
 #include <memory>
 #include <thread>
 #include <unordered_map>
@@ -352,10 +353,16 @@ namespace internal {
 		errno_t init_plugin (const mm::string & _plugin_id, mmpf_init_func_ptr _func);
 		errno_t load_by_path(const mm::string & _plugin_id, const mm::string & _path);
 		errno_t unload(plugin_id_view_t);
+		//! @brief Unloads the plugin, retrying while it is busy until the
+		//! timeout elapses. A zero timeout behaves like unload(id).
+		errno_t unload(plugin_id_view_t, std::chrono::milliseconds _timeout);
 
         errno_t resume(plugin_id_view_t);
 		errno_t try_pause_idle();
 		errno_t try_pause(plugin_id_view_t);
+		//! @brief Pauses the plugin, retrying while it is busy until the
+		//! timeout elapses. A zero timeout behaves like try_pause(id).
+		errno_t try_pause(plugin_id_view_t, std::chrono::milliseconds _timeout);
 		
 
 		inline void register_uninstall_callback(mm::string_view, mm::string_view, uninstall_callback _fn);
@@ -658,11 +665,25 @@ namespace internal {
 	
 	inline manager::errno_t manager::unload(plugin_id_view_t _id)
 	{
-        auto ec = __remove_plugin(_id);
-		if (ec == (MGEC__BUSY)) {
-            return __remove_plugin(_id);
-		}
-		return ec;
+        // A busy plugin is not an error: report it and let the host decide when
+        // to retry. Retrying here would run the uninstall callbacks again.
+        return __remove_plugin(_id);
+	}
+
+	inline manager::errno_t manager::unload(plugin_id_view_t _id, std::chrono::milliseconds _timeout)
+	{
+        const auto deadline = std::chrono::steady_clock::now() + _timeout;
+        for (;;)
+        {
+            auto ec = __remove_plugin(_id);
+            if (ec != (MGEC__BUSY))
+                return ec;
+
+            if (std::chrono::steady_clock::now() >= deadline)
+                return ec;
+
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
 	}
 	
 	inline manager::errno_t manager::resume(plugin_id_view_t _id)
@@ -937,6 +958,22 @@ namespace internal {
 		else {
             return (MGEC__BUSY);
 		}
+	}
+
+	inline manager::errno_t manager::try_pause(plugin_id_view_t _id, std::chrono::milliseconds _timeout)
+	{
+        const auto deadline = std::chrono::steady_clock::now() + _timeout;
+        for (;;)
+        {
+            auto ec = try_pause(_id);
+            if (ec != (MGEC__BUSY))
+                return ec;
+
+            if (std::chrono::steady_clock::now() >= deadline)
+                return ec;
+
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
 	}
 
 	inline void manager::register_uninstall_callback(mm::string_view _caller, mm::string_view _type, uninstall_callback _fn)
@@ -1238,6 +1275,39 @@ namespace internal {
 		auto objParams = pluparam->objects_;
 		locker.unlock();
 		
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+
+		if (pluinst->ref_counter_.is_meet(locker))
+		{
+            auto ec = try_pause(_id);
+            if (ec != 0)
+            {
+                // Undo the unloading mark: the plugin stays registered.
+                locker.lock();
+                pit = plugin_params_.find(_id);
+                if (pit != plugin_params_.end()) {
+                    pluparam = pit->second->copy();
+                    pluparam->status_ = plugin_status_t::loaded;
+                    pit->second = pluparam;
+                }
+                return ec;
+            }
+		}
+		else {
+            // Busy: nothing was torn down, so notify nobody and keep the plugin
+            // usable. The host decides when to retry.
+            locker.lock();
+            pit = plugin_params_.find(_id);
+            if (pit != plugin_params_.end()) {
+                pluparam = pit->second->copy();
+                pluparam->status_ = plugin_status_t::loaded;
+                pit->second = pluparam;
+            }
+			return (MGEC__BUSY);
+		}
+
+		// The teardown is committed: notify the host exactly once, then drop the
+		// per-object parameters.
 		for (auto& o : objParams) {
             auto objparam = o.second;
             if (!objparam)
@@ -1275,18 +1345,6 @@ namespace internal {
 				if (opit->second == o.second)
 					object_params_.erase(opit);
 			}
-		}
-
-		std::this_thread::sleep_for(std::chrono::milliseconds(1));
-
-		if (pluinst->ref_counter_.is_meet(locker))
-		{
-            auto ec = try_pause(_id);
-            if (ec != 0)
-                return ec;
-		}
-		else {
-			return (MGEC__BUSY);
 		}
 		
 		locker.lock();

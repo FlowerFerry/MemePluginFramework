@@ -238,3 +238,64 @@ TEST_CASE("manager - create_object is rejected while the exit callback runs", "[
     obj2.reset();
     mgr->unload("dynplug");
 }
+
+TEST_CASE("manager - try_pause with timeout waits for the last object", "[manager][exit]")
+{
+    plugin_probe probe;
+    REQUIRE(probe.open());
+    REQUIRE(probe.exit_reset() == 0);
+
+    auto mgr = std::make_shared<mmp::manager>();
+    REQUIRE(mgr->load_by_path("dynplug", plugin_dll_path()) == 0);
+
+    mmp::app_service_adapter app;
+    shrink_factory factory;
+
+    auto [obj, ec] = mgr->create_object("dyn.object", "dynplug", app, factory);
+    REQUIRE(ec == 0);
+    REQUIRE(obj != nullptr);
+
+    std::shared_ptr<shrink_adapter> holder = obj;
+    obj.reset();
+    std::thread releaser([o = std::move(holder)]() mutable {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        o.reset();
+    });
+
+    const auto start = std::chrono::steady_clock::now();
+    auto rc = mgr->try_pause("dynplug", std::chrono::milliseconds(3000));
+    const auto elapsed = std::chrono::steady_clock::now() - start;
+    releaser.join();
+
+    REQUIRE(rc == 0);
+    REQUIRE(elapsed >= std::chrono::milliseconds(50));
+    REQUIRE(probe.exit_count() == 1);
+}
+
+TEST_CASE("manager - try_pause with timeout reports busy when the object stays alive", "[manager][exit]")
+{
+    plugin_probe probe;
+    REQUIRE(probe.open());
+    REQUIRE(probe.exit_reset() == 0);
+
+    auto mgr = std::make_shared<mmp::manager>();
+    REQUIRE(mgr->load_by_path("dynplug", plugin_dll_path()) == 0);
+
+    mmp::app_service_adapter app;
+    shrink_factory factory;
+
+    auto [obj, ec] = mgr->create_object("dyn.object", "dynplug", app, factory);
+    REQUIRE(ec == 0);
+
+    const auto start = std::chrono::steady_clock::now();
+    auto rc = mgr->try_pause("dynplug", std::chrono::milliseconds(100));
+    const auto elapsed = std::chrono::steady_clock::now() - start;
+
+    REQUIRE(rc == MGEC__BUSY);
+    REQUIRE(elapsed >= std::chrono::milliseconds(50));
+    REQUIRE(probe.exit_count() == 0);
+
+    obj.reset();
+    REQUIRE(mgr->try_pause("dynplug") == 0);
+    REQUIRE(probe.exit_count() == 1);
+}
