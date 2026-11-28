@@ -148,11 +148,11 @@ typedef mmpf_exit_func_t * mmpf_exit_func_ptr;
 typedef MemeInteger_t mmpf_init_func_t(const mmpf_init_params_t*, mmint_t, mmpf_exit_func_ptr *);
 typedef mmpf_init_func_t * mmpf_init_func_ptr;
 
-#ifndef MMPF_API
+#ifndef MMPF_PLUGIN_API
 #	if !defined(MMPF_IMPORTS)
-#		define MMPF_API MMPF_EXTERN_C MMPF_SYMBOL_EXPORT
+#		define MMPF_PLUGIN_API MMPF_EXTERN_C MEGO_SYMBOL__EXPORT
 #	else
-#		define MMPF_API MMPF_EXTERN_C MMPF_SYMBOL_IMPORT
+#		define MMPF_PLUGIN_API MMPF_EXTERN_C MEGO_SYMBOL__IMPORT
 #	endif
 #endif
 
@@ -163,7 +163,7 @@ typedef mmpf_init_func_t * mmpf_init_func_ptr;
 //! 
 //! The function of the same name must be implemented by the plugin. 
 //! The manager will look for the function with the same name when loading the dynamic library.
-MMPF_API
+MMPF_PLUGIN_API
 MemeInteger_t mmpf_init(const mmpf_init_params * _params, mmint_t _stsize, mmpf_exit_func_ptr * _func);
 
 MMPF_EXTERN_C_SCOPE_ENDED
