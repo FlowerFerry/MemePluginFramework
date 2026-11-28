@@ -947,6 +947,17 @@ namespace internal {
 		object_params.app_services = &(_app_service.application_services());
 
 		void * object = nullptr;
+		// Release the object on every failure path below. The adapter owns it
+		// once create_adapt() succeeds, so the guard is cancelled then.
+		auto objectCleanup = megopp::util::scope_cleanup__create([&] {
+			if (object) {
+				try {
+					objinst->dfunc_(object);
+				}
+				catch (...) {
+				}
+			}
+		});
 		try {
 			object = objinst->cfunc_(&object_params, sizeof(mmpf_obj_params_t)
 			);
@@ -993,7 +1004,11 @@ namespace internal {
 		};
 
 		_object = (_adapter.create_adapt(object, destroy_catch_func));
-		decrementCleanup.cancel();
+		if (_object)
+		{
+			objectCleanup.cancel();
+			decrementCleanup.cancel();
+		}
 		return 0;
 	}
 

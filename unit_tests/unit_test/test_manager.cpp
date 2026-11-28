@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <new>
 #include <string>
 #include <vector>
 
@@ -252,6 +253,76 @@ struct app_type_factory : public mmp::object_adapter<test_adapter, test_object_h
     static app_type_factory& instance()
     {
         static app_type_factory f{ memepp::string("test.type", 9) };
+        return f;
+    }
+};
+
+// ---------------------------------------------------------------------------
+// create_object failure-path fixtures: count create/destroy calls so a leaked
+// plugin object is visible to the tests.
+// ---------------------------------------------------------------------------
+
+int               g_object_created     = 0;
+int               g_object_destroyed   = 0;
+const MemeByte_t* g_object_fill_type   = (const MemeByte_t*)"test.type";
+mmint_t           g_object_fill_length = 9;
+
+void* counting_create_func(mmpf_obj_params* _params, mmint_t _stsize)
+{
+    if (_stsize < (mmint_t)sizeof(mmpf_obj_params_t))
+        return nullptr;
+
+    auto* obj = new test_object_header();
+    obj->base.object = obj;
+
+    MemeInteger_t ec = _params->preproc(&obj->base, sizeof(test_object_header),
+                                        g_object_fill_type, g_object_fill_length);
+    if (ec) {
+        delete obj;
+        return nullptr;
+    }
+
+    ++g_object_created;
+    return obj;
+}
+
+MemeInteger_t counting_destroy_func(void* _p)
+{
+    ++g_object_destroyed;
+    return test_destroy_func(_p);
+}
+
+struct counting_helper
+{
+    static void* create_func(mmpf_obj_params* _p, mmint_t _s) { return counting_create_func(_p, _s); }
+    static MemeInteger_t destroy_func(void* _p) { return counting_destroy_func(_p); }
+};
+
+MemeInteger_t counting_plugin_init(const mmpf_init_params* _params, mmint_t _stsize,
+                                   mmpf_exit_func_ptr* _out)
+{
+    mmpfpp::external::plugin_registrar reg(_params, _stsize);
+    auto ec = reg.init();
+    if (ec) return ec;
+    ec = reg.register_object<counting_helper>("counted.object", (const MemeByte_t*)"test.type", 9);
+    if (ec) return ec;
+    *_out = test_exit_func;
+    return 0;
+}
+
+struct throwing_factory : public mmp::object_adapter<test_adapter, test_object_header>
+{
+    virtual memepp::string app_type() const override { return "test.type"; }
+
+    virtual mmp::iplugin* create_adapt(void* _object,
+                                       const std::function<mmpf_destroy_func_t>&) override
+    {
+        throw std::bad_alloc();
+    }
+
+    static throwing_factory& instance()
+    {
+        static throwing_factory f;
         return f;
     }
 };
@@ -608,6 +679,63 @@ TEST_CASE("manager - plugin_parameter copy preserves the plugin status", "[manag
     auto copied = pp.copy();
     REQUIRE(copied != nullptr);
     REQUIRE(copied->status_ == mmp::plugin_status_t::loaded);
+}
+
+// ---------------------------------------------------------------------------
+// create_object failure paths
+// ---------------------------------------------------------------------------
+
+TEST_CASE("manager - a rejected plugin object is destroyed", "[manager][create]")
+{
+    g_object_created     = 0;
+    g_object_destroyed   = 0;
+    g_object_fill_type   = (const MemeByte_t*)"bad.type";
+    g_object_fill_length = 8;
+
+    auto mgr = std::make_shared<mmp::manager>();
+    REQUIRE(mgr->init_plugin("plug_count", counting_plugin_init) == 0);
+
+    mmp::app_service_adapter app;
+    // Reports the registered type, so the plugin object is actually created and
+    // then rejected by the post-creation validation.
+    test_factory factory;
+
+    auto [obj, ec] = mgr->create_object("counted.object", "plug_count", app, factory);
+
+    REQUIRE(ec < 0);
+    REQUIRE(obj == nullptr);
+    REQUIRE(g_object_created == 1);
+    REQUIRE(g_object_destroyed == 1);   // must not leak on rejection
+
+    REQUIRE(mgr->unload("plug_count") == 0);
+}
+
+TEST_CASE("manager - an object is destroyed when the adapter throws", "[manager][create]")
+{
+    g_object_created     = 0;
+    g_object_destroyed   = 0;
+    g_object_fill_type   = (const MemeByte_t*)"test.type";
+    g_object_fill_length = 9;
+
+    auto mgr = std::make_shared<mmp::manager>();
+    REQUIRE(mgr->init_plugin("plug_count", counting_plugin_init) == 0);
+
+    mmp::app_service_adapter app;
+    throwing_factory factory;
+
+    bool thrown = false;
+    try {
+        mgr->create_object("counted.object", "plug_count", app, factory);
+    }
+    catch (const std::bad_alloc&) {
+        thrown = true;
+    }
+
+    REQUIRE(thrown);
+    REQUIRE(g_object_created == 1);
+    REQUIRE(g_object_destroyed == 1);   // must not leak when create_adapt throws
+
+    REQUIRE(mgr->unload("plug_count") == 0);
 }
 
 // ---------------------------------------------------------------------------
