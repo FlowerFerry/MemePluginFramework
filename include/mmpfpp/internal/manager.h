@@ -572,7 +572,7 @@ namespace internal {
 			} while (0);
 
 			if (!uh)
-				break;
+				continue;
 
 			for (auto& cb_it : uh->objloaded_callbacks_) {
 				try {

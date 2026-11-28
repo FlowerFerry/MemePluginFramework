@@ -75,6 +75,20 @@ MemeInteger_t good_plugin_init(const mmpf_init_params* _params, mmint_t _stsize,
     return 0;
 }
 
+MemeInteger_t two_type_plugin_init(const mmpf_init_params* _params, mmint_t _stsize,
+                                   mmpf_exit_func_ptr* _out)
+{
+    mmpfpp::external::plugin_registrar reg(_params, _stsize);
+    auto ec = reg.init();
+    if (ec) return ec;
+    ec = reg.register_object<test_helper>("obj.a", (const MemeByte_t*)"type.a", 6);
+    if (ec) return ec;
+    ec = reg.register_object<test_helper>("obj.b", (const MemeByte_t*)"type.b", 6);
+    if (ec) return ec;
+    *_out = test_exit_func;
+    return 0;
+}
+
 MemeInteger_t failing_plugin_init(const mmpf_init_params*, mmint_t, mmpf_exit_func_ptr*)
 {
     return -123;
@@ -675,6 +689,47 @@ TEST_CASE("manager - unload with timeout reports busy when the object stays aliv
     obj.reset();
     REQUIRE(mgr->unload("plug1") == 0);
     REQUIRE(uninstalled == 1);
+}
+
+TEST_CASE("manager - objloaded callbacks skip objects without a subscriber", "[manager][callback]")
+{
+    int loaded_a = 0;
+    int loaded_b = 0;
+    std::string obj_a;
+    std::string obj_b;
+
+    // Two managers cover both container orders: whichever object is visited
+    // first, the subscribed one must still be notified.
+    {
+        auto mgr = std::make_shared<mmp::manager>();
+        mgr->register_objloaded_callback("caller", "type.b",
+            [&](const memepp::string_view&, const memepp::string_view& _oid)
+            {
+                ++loaded_b;
+                obj_b.assign((const char*)_oid.bytes(), (size_t)_oid.size());
+            });
+
+        REQUIRE(mgr->init_plugin("plug_two_types", two_type_plugin_init) == 0);
+        REQUIRE(mgr->unload("plug_two_types") == 0);
+    }
+
+    {
+        auto mgr = std::make_shared<mmp::manager>();
+        mgr->register_objloaded_callback("caller", "type.a",
+            [&](const memepp::string_view&, const memepp::string_view& _oid)
+            {
+                ++loaded_a;
+                obj_a.assign((const char*)_oid.bytes(), (size_t)_oid.size());
+            });
+
+        REQUIRE(mgr->init_plugin("plug_two_types", two_type_plugin_init) == 0);
+        REQUIRE(mgr->unload("plug_two_types") == 0);
+    }
+
+    REQUIRE(loaded_a == 1);
+    REQUIRE(obj_a == "obj.a");
+    REQUIRE(loaded_b == 1);
+    REQUIRE(obj_b == "obj.b");
 }
 
 TEST_CASE("manager - throwing callbacks do not break init/unload", "[manager][callback]")
