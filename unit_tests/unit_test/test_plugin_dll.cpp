@@ -1,0 +1,79 @@
+// Test-only plugin DLL. Its exit function counts invocations so that the unit
+// tests can assert the manager calls it exactly once per unload/pause event.
+//
+// The host keeps its own dynamic_library handle on this module, which keeps it
+// mapped after the manager drops its reference and makes the counters readable
+// through mmpf_test_exit_count()/mmpf_test_exit_reset().
+
+#include <mmpfpp/external/plugin_registrar.h>
+
+namespace {
+
+int g_exit_calls = 0;
+
+struct plugin_object_header
+{
+    mmpf_plugin_t base;
+    int           payload = 7;
+};
+
+void* plugin_object_create(mmpf_obj_params* _params, mmint_t _stsize)
+{
+    if (_stsize < (mmint_t)sizeof(mmpf_obj_params_t))
+        return nullptr;
+
+    auto* obj = new plugin_object_header();
+    obj->base.object = obj;
+
+    MemeInteger_t ec = _params->preproc(&obj->base, sizeof(plugin_object_header),
+                                        (const MemeByte_t*)"test.type", 9);
+    if (ec) {
+        delete obj;
+        return nullptr;
+    }
+    return obj;
+}
+
+MemeInteger_t plugin_object_destroy(void* _p)
+{
+    delete static_cast<plugin_object_header*>(_p);
+    return 0;
+}
+
+MemeInteger_t plugin_exit()
+{
+    ++g_exit_calls;
+    return 0;
+}
+
+struct plugin_helper
+{
+    static void* create_func(mmpf_obj_params* _p, mmint_t _s) { return plugin_object_create(_p, _s); }
+    static MemeInteger_t destroy_func(void* _p) { return plugin_object_destroy(_p); }
+};
+
+} // namespace
+
+extern "C" __declspec(dllexport)
+MemeInteger_t mmpf_init(const mmpf_init_params_t* _params, mmint_t _stsize,
+                        mmpf_exit_func_ptr* _out)
+{
+    mmpfpp::external::plugin_registrar reg(_params, (rsize_t)_stsize);
+    auto ec = reg.init();
+    if (ec) return ec;
+    ec = reg.register_object<plugin_helper>("dyn.object", (const MemeByte_t*)"test.type", 9);
+    if (ec) return ec;
+    *_out = plugin_exit;
+    return 0;
+}
+
+extern "C" __declspec(dllexport) int mmpf_test_exit_count()
+{
+    return g_exit_calls;
+}
+
+extern "C" __declspec(dllexport) int mmpf_test_exit_reset()
+{
+    g_exit_calls = 0;
+    return 0;
+}

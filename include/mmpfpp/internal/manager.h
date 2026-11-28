@@ -285,7 +285,13 @@ namespace internal {
 		~__plugin_instance() 
 		{
 			if (exit_func_)
-				exit_func_();
+			{
+				try {
+					exit_func_();
+				}
+				catch (...) {
+				}
+			}
 		}
 
 		mm::string id_;
@@ -725,8 +731,11 @@ namespace internal {
 
 			if (it.second->ref_counter_.is_meet(locker))
 			{
+				// Move the exit function out first: the instance destructor must
+				// not invoke it a second time when the last reference goes away.
+				auto exit_func = std::move(it.second->exit_func_);
 				try {
-					auto ret = it.second->exit_func_();
+					auto ret = exit_func ? exit_func() : 0;
 					if (ret) {
                         __log(mmpf_loglvl_error, mm::c_format(256,
                             "Plugin exit failed; plugin id(%s)", it.first.data())); 
@@ -746,12 +755,12 @@ namespace internal {
 				catch (std::exception& ex) {
                     __log(mmpf_loglvl_error, mm::c_format(256,
                         "Throw an exception when executing a exit callback; desc(%s), callback name(%s)",
-                        ex.what(), it.second->exit_func_.target_type().name()));
+                        ex.what(), exit_func.target_type().name()));
 				}
 				catch (...) {
                     __log(mmpf_loglvl_error, mm::c_format(256,
                         "Throw an unknown exception when executing a exit callback; callback name(%s)",
-                        it.second->exit_func_.target_type().name()));
+                        exit_func.target_type().name()));
 				}
 				
 			}
@@ -774,9 +783,12 @@ namespace internal {
 		
         if (pi->ref_counter_.is_meet(locker))
         {
+			// Move the exit function out first: the instance destructor must
+			// not invoke it a second time when the last reference goes away.
+			auto exit_func = std::move(pi->exit_func_);
 			locker.unlock();
             try {
-                auto ret = pi->exit_func_();
+                auto ret = exit_func ? exit_func() : 0;
                 if (ret) {
                     __log(mmpf_loglvl_error, mm::c_format(256,
                         "Plugin exit failed; plugin id(%s)", _id.data()));
@@ -796,12 +808,12 @@ namespace internal {
             catch (std::exception& ex) {
                 __log(mmpf_loglvl_error, mm::c_format(256,
                     "Throw an exception when executing a exit callback; desc(%s), callback name(%s)",
-                    ex.what(), pi->exit_func_.target_type().name()));
+                    ex.what(), exit_func.target_type().name()));
             }
             catch (...) {
                 __log(mmpf_loglvl_error, mm::c_format(256,
                     "Throw an unknown exception when executing a exit callback; callback name(%s)",
-                    pi->exit_func_.target_type().name()));
+                    exit_func.target_type().name()));
             }
 			return 0;
         }

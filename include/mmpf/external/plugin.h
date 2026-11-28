@@ -138,6 +138,10 @@ typedef struct mmpf_init_params
 	const mmpf_manage_services * manage_services;		//!< Manager provides its own information
 } mmpf_init_params_t;
 
+//! @brief Invoked once for every unload or pause event.
+//! resume() reloads the plugin and runs its init function again, so a later
+//! pause invokes the exit function again. The same unload or pause event never
+//! invokes it twice; do not rely on a duplicate call as a fallback.
 typedef MemeInteger_t mmpf_exit_func_t();
 typedef mmpf_exit_func_t * mmpf_exit_func_ptr;
 

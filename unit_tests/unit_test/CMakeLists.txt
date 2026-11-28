@@ -110,5 +110,27 @@ if (WIN32)
             $<TARGET_FILE_DIR:${PROJECT_NAME}>)
 endif()
 
+if (WIN32)
+    # Test-only plugin DLL used by test_plugin_exit.cpp. Only a dynamically
+    # loaded plugin exercises the manager exit path, so a real DLL is required.
+    add_library(mmpf_test_plugin SHARED test_plugin_dll.cpp)
+    set_target_properties(mmpf_test_plugin PROPERTIES
+        PREFIX ""
+        OUTPUT_NAME "mmpf_test_plugin")
+    target_compile_features(mmpf_test_plugin PRIVATE cxx_std_17)
+    target_include_directories(mmpf_test_plugin PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../deps/MemeString/include
+        ${MMPF_MEMESTRING_SOURCE_DIR}/include
+        ${utf-cpp_SOURCE_DIR}/include)
+    target_link_libraries(mmpf_test_plugin PRIVATE ${MEMESTRING_PROJECT_NAME})
+    if (MSVC)
+        target_compile_options(mmpf_test_plugin PRIVATE /utf-8 /bigobj)
+    endif()
+
+    add_dependencies(${PROJECT_NAME} mmpf_test_plugin)
+    target_sources(${PROJECT_NAME} PRIVATE test_plugin_exit.cpp)
+endif()
+
 enable_testing()
 add_test(NAME mmpf_unittest COMMAND ${PROJECT_NAME})
