@@ -7,6 +7,7 @@
 #include "ref_counter.h"
 
 #include <errno.h>
+#include <cstring>
 
 #include <map>
 #include <tuple>
@@ -38,15 +39,31 @@ namespace internal {
 	namespace mm = memepp;
 	namespace mg = megopp;
 
+	//! @brief Builds a view over an application type given as pointer plus length.
+	//! A negative length means the bytes are NUL terminated; a zero length is
+	//! kept as an empty view and is rejected by the object registration path.
+	inline mm::string_view __app_type_view(const MemeByte_t* _app_type, mmint_t _app_type_slen)
+	{
+		if (!_app_type)
+			return mm::string_view();
+
+		if (_app_type_slen >= 0)
+			return mm_view(_app_type, size_t(_app_type_slen));
+
+		return mm_view(_app_type, std::strlen(reinterpret_cast<const char*>(_app_type)));
+	}
+
 	inline MemeInteger_t default_plugin_fill_func(
                 mmpf_plugin_t* _object, mmint_t _struct_size, const MemeByte_t* _app_type, mmint_t _app_type_slen)
 	{
 		if (MEGO_SYMBOL__UNLIKELY(!_object || sizeof(mmpf_plugin_t) > _struct_size))
 			return (MGEC__INVAL);
 
+		auto app_type = __app_type_view(_app_type, _app_type_slen);
+
 		_object->__v0 = mg::util::template_random<mg::util::template_seed(__DATE__)>::value;
-		_object->__v1 = uint32_t(std::hash<mm::string_view>()(mm_view(_app_type, _app_type_slen)));
-		_object->__v2 = uint32_t(_app_type_slen);
+		_object->__v1 = uint32_t(std::hash<mm::string_view>()(app_type));
+		_object->__v2 = uint32_t(app_type.size());
 		_object->__v3 = 0;
 		return 0;
 	}
@@ -56,11 +73,14 @@ namespace internal {
 	{
 		if (!_object)
 			return -1;
+
+		auto app_type = __app_type_view(_app_type, _app_type_slen);
+
 		if (_object->__v0 != mg::util::template_random<mg::util::template_seed(__DATE__)>::value)
 			return -1;
-		if (_object->__v1 != uint32_t(std::hash<mm::string_view>()(mm_view(_app_type, _app_type_slen ))))
+		if (_object->__v1 != uint32_t(std::hash<mm::string_view>()(app_type)))
 			return -1;
-		if (_object->__v2 != uint32_t(_app_type_slen))
+		if (_object->__v2 != uint32_t(app_type.size()))
 			return -1;
 		if (_object->__v3 != 0)
 			return -1;
@@ -1282,6 +1302,13 @@ namespace internal {
 			return (MGEC__INVAL);
 		if (!_params || sizeof(mmpf_register_params_t) > _struct_size)
 			return (MGEC__INVAL);
+		if (!_params->app_type || _params->app_type_slen == 0)
+		{
+			__log(mmpf_loglvl_warning, mm::c_format(256,
+				"The object(%s) registered by the plugin(%s) has an invalid application type",
+				_object_id.to_string().data(), _plugin_id.to_string().data()));
+			return (MGEC__INVAL);
+		}
 
 		try {
 			if (!_params->create_func || !_params->destroy_func)
@@ -1292,6 +1319,10 @@ namespace internal {
 				return (MGEC__INVAL);
 			}
 
+			// Normalize once so the stored value uses the same bytes and length
+			// that the fill/valid functions hash.
+			auto app_type = __app_type_view(_params->app_type, _params->app_type_slen).to_string();
+
 			std::unique_lock<std::mutex> locker(mtx_);
             auto objparam = __find_object_param_sync   (_plugin_id, _object_id);
             auto objinst  = __find_object_instance_sync(_plugin_id, _object_id);
@@ -1300,7 +1331,7 @@ namespace internal {
 			if (!objparam) {
                 objparam = std::make_shared<object_parameter>();
                 objparam->id_ = _object_id.to_string();
-				objparam->app_type_ = _params->app_type;
+				objparam->app_type_ = app_type;
 				
                 object_params_.insert(std::make_pair(objparam->id_, objparam));
 				
@@ -1316,7 +1347,7 @@ namespace internal {
 			}
 			else {
 				objparam = objparam->copy();
-				objparam->app_type_ = _params->app_type;
+				objparam->app_type_ = app_type;
 				
                 object_params_[objparam->id_] = objparam;
 

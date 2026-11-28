@@ -188,6 +188,74 @@ std::string parameter_key(const mmp::plugin_param_ptr& _pp, const mmp::object_pa
          + std::string((const char*)_op->id_.bytes(), (size_t)_op->id_.size());
 }
 
+// ---------------------------------------------------------------------------
+// app_type fixtures. The plugin init functions are plain function pointers, so
+// the type bytes and length have to live at namespace scope.
+// ---------------------------------------------------------------------------
+
+const MemeByte_t* g_app_type_bytes  = nullptr;
+mmint_t           g_app_type_length = 0;
+
+struct app_type_helper
+{
+    static void* create_func(mmpf_obj_params* _params, mmint_t _stsize)
+    {
+        if (_stsize < (mmint_t)sizeof(mmpf_obj_params_t))
+            return nullptr;
+
+        auto* obj = new test_object_header();
+        obj->base.object = obj;
+
+        MemeInteger_t ec = _params->preproc(&obj->base, sizeof(test_object_header),
+                                            g_app_type_bytes, g_app_type_length);
+        if (ec) {
+            delete obj;
+            return nullptr;
+        }
+        return obj;
+    }
+
+    static MemeInteger_t destroy_func(void* _p) { return test_destroy_func(_p); }
+};
+
+MemeInteger_t app_type_plugin_init(const mmpf_init_params* _params, mmint_t _stsize,
+                                   mmpf_exit_func_ptr* _out)
+{
+    mmpfpp::external::plugin_registrar reg(_params, _stsize);
+    auto ec = reg.init();
+    if (ec) return ec;
+
+    // Called through the C API so a negative length (-1, NUL terminated) can
+    // be expressed: plugin_registrar takes an unsigned length.
+    mmpf_register_params_t rp{};
+    rp.app_type      = g_app_type_bytes;
+    rp.app_type_slen = g_app_type_length;
+    rp.create_func   = &app_type_helper::create_func;
+    rp.destroy_func  = &app_type_helper::destroy_func;
+
+    ec = _params->register_object(_params->manage_services->manage,
+                                  (const MemeByte_t*)"app.object", 10, &rp, sizeof(rp));
+    if (ec) return ec;
+
+    *_out = test_exit_func;
+    return 0;
+}
+
+struct app_type_factory : public mmp::object_adapter<test_adapter, test_object_header>
+{
+    memepp::string type_;
+
+    explicit app_type_factory(memepp::string _type) : type_(std::move(_type)) {}
+
+    virtual memepp::string app_type() const override { return type_; }
+
+    static app_type_factory& instance()
+    {
+        static app_type_factory f{ memepp::string("test.type", 9) };
+        return f;
+    }
+};
+
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -540,6 +608,77 @@ TEST_CASE("manager - plugin_parameter copy preserves the plugin status", "[manag
     auto copied = pp.copy();
     REQUIRE(copied != nullptr);
     REQUIRE(copied->status_ == mmp::plugin_status_t::loaded);
+}
+
+// ---------------------------------------------------------------------------
+// app_type length semantics
+// ---------------------------------------------------------------------------
+
+TEST_CASE("manager - app_type with an embedded NUL keeps every byte", "[manager][apptype]")
+{
+    static const MemeByte_t type_bytes[5] = { 'a', 'b', 0, 'c', 'd' };
+    g_app_type_bytes  = type_bytes;
+    g_app_type_length = 5;
+
+    auto mgr = std::make_shared<mmp::manager>();
+    REQUIRE(mgr->init_plugin("plug_nul", app_type_plugin_init) == 0);
+
+    mmp::app_service_adapter app;
+    app_type_factory factory{ memepp::string(type_bytes, 5) };
+    auto [obj, ec] = mgr->create_object("app.object", "plug_nul", app, factory);
+    REQUIRE(ec == 0);
+    REQUIRE(obj != nullptr);
+
+    obj.reset();
+    REQUIRE(mgr->unload("plug_nul") == 0);
+}
+
+TEST_CASE("manager - a negative app_type length means NUL terminated", "[manager][apptype]")
+{
+    static const MemeByte_t type_bytes[10] = { 't', 'e', 's', 't', '.', 't', 'y', 'p', 'e', 0 };
+    g_app_type_bytes  = type_bytes;
+    g_app_type_length = -1;
+
+    auto mgr = std::make_shared<mmp::manager>();
+
+    int uninstall_fired = 0;
+    mgr->register_uninstall_callback(
+        memepp::string_view((const MemeByte_t*)"case", 4),
+        memepp::string_view(type_bytes, 9),
+        [&](const memepp::string_view&, const memepp::string_view&) { ++uninstall_fired; });
+
+    REQUIRE(mgr->init_plugin("plug_neg", app_type_plugin_init) == 0);
+
+    mmp::app_service_adapter app;
+    app_type_factory factory{ memepp::string(type_bytes, 9) };
+    auto [obj, ec] = mgr->create_object("app.object", "plug_neg", app, factory);
+    REQUIRE(ec == 0);
+    obj.reset();
+
+    REQUIRE(mgr->unload("plug_neg") == 0);
+    // the stored value is the 9 declared bytes, not a bogus length
+    REQUIRE(uninstall_fired == 1);
+}
+
+TEST_CASE("manager - an invalid app_type is rejected at registration", "[manager][apptype]")
+{
+    g_app_type_bytes  = (const MemeByte_t*)"test.type";
+    g_app_type_length = 0;
+
+    {
+        auto mgr = std::make_shared<mmp::manager>();
+        REQUIRE(mgr->init_plugin("plug_zero", app_type_plugin_init) == MGEC__INVAL);
+        REQUIRE(mgr->unload("plug_zero") == MGEC__NOENT);
+    }
+
+    g_app_type_bytes  = nullptr;
+    g_app_type_length = 9;
+
+    {
+        auto mgr = std::make_shared<mmp::manager>();
+        REQUIRE(mgr->init_plugin("plug_null", app_type_plugin_init) == MGEC__INVAL);
+        REQUIRE(mgr->unload("plug_null") == MGEC__NOENT);
+    }
 }
 
 // ---------------------------------------------------------------------------
