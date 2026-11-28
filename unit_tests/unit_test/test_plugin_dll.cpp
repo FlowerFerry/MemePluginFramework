@@ -7,8 +7,10 @@
 
 #include <mmpfpp/external/plugin_registrar.h>
 
+#include <chrono>
 #include <cstdlib>
 #include <cstring>
+#include <thread>
 
 namespace {
 
@@ -46,6 +48,14 @@ MemeInteger_t plugin_object_destroy(void* _p)
 MemeInteger_t plugin_exit()
 {
     ++g_exit_calls;
+
+    const char* slow_ms = std::getenv("MMPF_TEST_SLOW_EXIT_MS");
+    if (slow_ms && *slow_ms) {
+        int ms = std::atoi(slow_ms);
+        if (ms > 0)
+            std::this_thread::sleep_for(std::chrono::milliseconds(ms));
+    }
+
     return 0;
 }
 

@@ -749,40 +749,94 @@ namespace internal {
 				continue;
 			}
 
-			if (it.second->ref_counter_.is_meet(locker))
-			{
-				// Move the exit function out first: the instance destructor must
-				// not invoke it a second time when the last reference goes away.
-				auto exit_func = std::move(it.second->exit_func_);
-				try {
-					auto ret = exit_func ? exit_func() : 0;
-					if (ret) {
-                        __log(mmpf_loglvl_error, mm::c_format(256,
-                            "Plugin exit failed; plugin id(%s)", it.first.data())); 
+			// Take the idle decision, close the create gate and move the exit
+			// function out under one lock acquisition: create_object_ptr checks
+			// the status and increments the ref count under the same mutex.
+			locker.lock();
+
+			auto current = plugin_insts_.find(it.first);
+			if (current == plugin_insts_.end() || current->second != it.second) {
+				// The snapshot is stale (paused or unloaded meanwhile).
+				locker.unlock();
+				continue;
+			}
+
+			const bool idle = it.second->ref_counter_.is_meet(locker);
+			if (idle) {
+				auto ppit = plugin_params_.find(it.first);
+				if (ppit != plugin_params_.end()) {
+					auto params_copy = ppit->second->copy();
+					params_copy->status_ = plugin_status_t::unloading;
+					ppit->second = params_copy;
+				}
+			}
+
+			std::function<mmpf_exit_func_t> exit_func;
+			if (idle)
+				exit_func = std::move(it.second->exit_func_);
+
+			locker.unlock();
+
+			if (!idle)
+				continue;
+
+			try {
+				auto ret = exit_func ? exit_func() : 0;
+				if (ret) {
+					__log(mmpf_loglvl_error, mm::c_format(256,
+						"Plugin exit failed; plugin id(%s)", it.first.data()));
+				}
+				locker.lock();
+				for (auto& o : it.second->objects_) {
+					auto oiit = object_insts_.find(o.first);
+					if (oiit != object_insts_.end())
+					{
+						if (oiit->second == o.second)
+							object_insts_.erase(oiit);
 					}
+				}
+				plugin_insts_.erase(it.first);
+
+				// Re-open the gate: with no instance left, create_object_ptr
+				// resumes the plugin on demand.
+				auto gate_it = plugin_params_.find(it.first);
+				if (gate_it != plugin_params_.end()) {
+					auto params_copy = gate_it->second->copy();
+					params_copy->status_ = plugin_status_t::loaded;
+					gate_it->second = params_copy;
+				}
+
+				locker.unlock();
+			}
+			catch (std::exception& ex) {
+				__log(mmpf_loglvl_error, mm::c_format(256,
+					"Throw an exception when executing a exit callback; desc(%s), callback name(%s)",
+					ex.what(), exit_func.target_type().name()));
+
+				if (!locker.owns_lock())
 					locker.lock();
-					for (auto& o : it.second->objects_) {
-						auto oiit = object_insts_.find(o.first);
-						if (oiit != object_insts_.end())
-						{
-							if (oiit->second == o.second)
-								object_insts_.erase(oiit);
-						}
-					}
-					plugin_insts_.erase(it.first);
-					locker.unlock();
+				auto gate_it = plugin_params_.find(it.first);
+				if (gate_it != plugin_params_.end()) {
+					auto params_copy = gate_it->second->copy();
+					params_copy->status_ = plugin_status_t::loaded;
+					gate_it->second = params_copy;
 				}
-				catch (std::exception& ex) {
-                    __log(mmpf_loglvl_error, mm::c_format(256,
-                        "Throw an exception when executing a exit callback; desc(%s), callback name(%s)",
-                        ex.what(), exit_func.target_type().name()));
+				locker.unlock();
+			}
+			catch (...) {
+				__log(mmpf_loglvl_error, mm::c_format(256,
+					"Throw an unknown exception when executing a exit callback; callback name(%s)",
+					exit_func.target_type().name()));
+
+				if (!locker.owns_lock())
+					locker.lock();
+				auto gate_it = plugin_params_.find(it.first);
+				if (gate_it != plugin_params_.end()) {
+					auto params_copy = gate_it->second->copy();
+					params_copy->status_ = plugin_status_t::loaded;
+					gate_it->second = params_copy;
 				}
-				catch (...) {
-                    __log(mmpf_loglvl_error, mm::c_format(256,
-                        "Throw an unknown exception when executing a exit callback; callback name(%s)",
-                        exit_func.target_type().name()));
-				}
-				
+				locker.unlock();
 			}
         }
 		return 0;
@@ -803,6 +857,19 @@ namespace internal {
 		
         if (pi->ref_counter_.is_meet(locker))
         {
+            // Close the create gate while the exit callback runs. It is opened
+            // again once the instance is gone, so a later create resumes the
+            // plugin on demand.
+            {
+                auto ppit = plugin_params_.find(_id);
+                if (ppit != plugin_params_.end())
+                {
+                    auto params_copy = ppit->second->copy();
+                    params_copy->status_ = plugin_status_t::unloading;
+                    ppit->second = params_copy;
+                }
+            }
+
 			// Move the exit function out first: the instance destructor must
 			// not invoke it a second time when the last reference goes away.
 			auto exit_func = std::move(pi->exit_func_);
@@ -824,16 +891,46 @@ namespace internal {
                     }
                 }
                 plugin_insts_.erase(_id);
+
+                // Re-open the gate: with no instance left, create_object_ptr
+                // resumes the plugin on demand.
+                auto gate_it = plugin_params_.find(_id);
+                if (gate_it != plugin_params_.end())
+                {
+                    auto params_copy = gate_it->second->copy();
+                    params_copy->status_ = plugin_status_t::loaded;
+                    gate_it->second = params_copy;
+                }
             }
             catch (std::exception& ex) {
                 __log(mmpf_loglvl_error, mm::c_format(256,
                     "Throw an exception when executing a exit callback; desc(%s), callback name(%s)",
                     ex.what(), exit_func.target_type().name()));
+
+                if (!locker.owns_lock())
+                    locker.lock();
+                auto gate_it = plugin_params_.find(_id);
+                if (gate_it != plugin_params_.end())
+                {
+                    auto params_copy = gate_it->second->copy();
+                    params_copy->status_ = plugin_status_t::loaded;
+                    gate_it->second = params_copy;
+                }
             }
             catch (...) {
                 __log(mmpf_loglvl_error, mm::c_format(256,
                     "Throw an unknown exception when executing a exit callback; callback name(%s)",
                     exit_func.target_type().name()));
+
+                if (!locker.owns_lock())
+                    locker.lock();
+                auto gate_it = plugin_params_.find(_id);
+                if (gate_it != plugin_params_.end())
+                {
+                    auto params_copy = gate_it->second->copy();
+                    params_copy->status_ = plugin_status_t::loaded;
+                    gate_it->second = params_copy;
+                }
             }
 			return 0;
         }

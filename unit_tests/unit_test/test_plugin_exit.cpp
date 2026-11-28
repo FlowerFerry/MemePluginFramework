@@ -8,10 +8,12 @@
 
 #include <windows.h>
 
+#include <chrono>
 #include <cstdlib>
 #include <cstring>
 #include <memory>
 #include <string>
+#include <thread>
 
 namespace mmp = mmpfpp::internal;
 namespace mm  = memepp;
@@ -186,5 +188,53 @@ TEST_CASE("manager - create_object reports an error when the resumed plugin lost
     REQUIRE(obj == nullptr);
     REQUIRE(cec == -1);
 
+    mgr->unload("dynplug");
+}
+
+TEST_CASE("manager - create_object is rejected while the exit callback runs", "[manager][create]")
+{
+    _putenv_s("MMPF_TEST_SLOW_EXIT_MS", "600");
+
+    plugin_probe probe;
+    REQUIRE(probe.open());
+    REQUIRE(probe.exit_reset() == 0);
+
+    auto mgr = std::make_shared<mmp::manager>();
+    REQUIRE(mgr->load_by_path("dynplug", plugin_dll_path()) == 0);
+
+    std::thread pauser([&] { mgr->try_pause("dynplug"); });
+    std::this_thread::sleep_for(std::chrono::milliseconds(150));
+
+    mmp::app_service_adapter app;
+    shrink_factory factory;
+
+    bool thrown = false;
+    long cec = -999;
+    std::shared_ptr<shrink_adapter> obj;
+
+    try {
+        auto result = mgr->create_object("dyn.object", "dynplug", app, factory);
+        obj = std::get<0>(result);
+        cec = (long)std::get<1>(result);
+    }
+    catch (...) {
+        thrown = true;
+    }
+
+    pauser.join();
+
+    // The create gate is closed for the whole exit callback.
+    REQUIRE_FALSE(thrown);
+    REQUIRE(obj == nullptr);
+    REQUIRE(cec == -1);
+
+    // Once the pause finished, a create wakes the plugin again.
+    _putenv_s("MMPF_TEST_SLOW_EXIT_MS", "");
+
+    auto [obj2, cec2] = mgr->create_object("dyn.object", "dynplug", app, factory);
+    REQUIRE(cec2 == 0);
+    REQUIRE(obj2 != nullptr);
+
+    obj2.reset();
     mgr->unload("dynplug");
 }
