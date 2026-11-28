@@ -15,6 +15,8 @@
 #include <thread>
 #include <unordered_map>
 #include <functional>
+#include <utility>
+#include <vector>
 
 #include <meme/string_fwd.h>
 #include <mego/predef/symbol/likely.h>
@@ -1002,63 +1004,43 @@ namespace internal {
 	inline void manager::foreach_all_object_parameter(
 		__object_factory& _factory, __function&& _fn) const
 	{
-        std::unique_lock<std::mutex> locker(mtx_);
-        if (plugin_params_.empty())
-            return;
+        // Snapshot the (plugin, object) pairs while holding the lock, then
+        // release it before invoking the callback. The callback may therefore
+        // call back into the manager. The snapshot holds shared pointers, so an
+        // entry stays alive even if the callback unloads its plugin; such an
+        // entry is a stale but valid view. Traversal order is unspecified, and
+        // objects registered after the snapshot is taken are not visited.
+        std::vector<std::pair<plugin_param_ptr, object_param_ptr>> snapshot;
+        {
+            std::lock_guard<std::mutex> locker(mtx_);
 
-        auto pp = plugin_params_.begin()->second;
-		while (pp) {
-			MEGOPP_UTIL__ON_SCOPE_CLEANUP([&] {
-                auto owns = locker.owns_lock();
-                if (!owns)
-					locker.lock();
-				
-                auto ppit = plugin_params_.find(pp->id_);
-                if (ppit != plugin_params_.end())
-                    pp = ppit->second;
-                else
-                    pp = nullptr;
+            for (auto& pit : plugin_params_)
+            {
+                auto& pp = pit.second;
+                if (!pp)
+                    continue;
 
-                if (!owns)
-                    locker.unlock();
-			});
+                for (auto& oit : pp->objects_)
+                {
+                    if (!oit.second)
+                        continue;
 
-			if (pp->objects_.empty())
-				continue;
-			
-            if (!locker.owns_lock())
-                locker.lock();
-            auto op = pp->objects_.begin()->second;
-			while (op) {
-                MEGOPP_UTIL__ON_SCOPE_CLEANUP([&] 
-				{
-                    auto owns = locker.owns_lock();
-                    if (!owns)
-                        locker.lock();
-
-                    auto opit = pp->objects_.find(op->id_);
-                    if (opit != pp->objects_.end())
-                        op = opit->second;
-                    else
-                        op = nullptr;
-
-                    if (!owns)
-                        locker.unlock();
-                });
-				
-                if (locker.owns_lock())
-                    locker.unlock();
-				
-                if constexpr (__is_return_bool) 
-				{
-                    if (!_fn(pp, op))
-                        return;
+                    snapshot.emplace_back(pp, oit.second);
                 }
-                else {
-                    _fn(pp, op);
-                }
-			}
-		}
+            }
+        }
+
+        for (auto& entry : snapshot)
+        {
+            if constexpr (__is_return_bool)
+            {
+                if (!_fn(entry.first, entry.second))
+                    return;
+            }
+            else {
+                _fn(entry.first, entry.second);
+            }
+        }
 	}
 
 	inline void manager::__deref_plugin(const std::shared_ptr<__plugin_instance>& _inst)

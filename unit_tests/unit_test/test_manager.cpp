@@ -3,8 +3,10 @@
 #include <mmpfpp/internal/manager.h>
 #include <mmpfpp/external/plugin_registrar.h>
 
+#include <algorithm>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace mmp = mmpfpp::internal;
 namespace mmx = memepp;
@@ -147,6 +149,44 @@ struct wrong_type_factory : public mmp::object_adapter<test_adapter, test_object
         return f;
     }
 };
+
+// A single plugin registering two objects. Distinct ids per plugin keep the
+// global object bookkeeping of the two plugins apart.
+MemeInteger_t two_objects_init_impl(const mmpf_init_params* _params, mmint_t _stsize,
+                                    mmpf_exit_func_ptr* _out,
+                                    const char* _first, const char* _second)
+{
+    mmpfpp::external::plugin_registrar reg(_params, _stsize);
+    auto ec = reg.init();
+    if (ec) return ec;
+    ec = reg.register_object<test_helper>(_first, (const MemeByte_t*)"test.type", 9);
+    if (ec) return ec;
+    ec = reg.register_object<test_helper>(_second, (const MemeByte_t*)"test.type", 9);
+    if (ec) return ec;
+    *_out = test_exit_func;
+    return 0;
+}
+
+MemeInteger_t plugin_a_two_objects_init(const mmpf_init_params* _params, mmint_t _stsize,
+                                        mmpf_exit_func_ptr* _out)
+{
+    return two_objects_init_impl(_params, _stsize, _out,
+                                 "pluginA.object.1", "pluginA.object.2");
+}
+
+MemeInteger_t plugin_b_two_objects_init(const mmpf_init_params* _params, mmint_t _stsize,
+                                        mmpf_exit_func_ptr* _out)
+{
+    return two_objects_init_impl(_params, _stsize, _out,
+                                 "pluginB.object.1", "pluginB.object.2");
+}
+
+std::string parameter_key(const mmp::plugin_param_ptr& _pp, const mmp::object_param_ptr& _op)
+{
+    return std::string((const char*)_pp->id_.bytes(), (size_t)_pp->id_.size())
+         + "/"
+         + std::string((const char*)_op->id_.bytes(), (size_t)_op->id_.size());
+}
 
 } // namespace
 
@@ -492,30 +532,71 @@ TEST_CASE("manager - log callback receives framework messages", "[manager][log]"
 // foreach_all_object_parameter
 // ---------------------------------------------------------------------------
 
-TEST_CASE("manager - foreach_all_object_parameter visits objects until callback returns false", "[manager][foreach]")
+TEST_CASE("manager - foreach_all_object_parameter visits every plugin/object pair", "[manager][foreach]")
 {
-    // NOTE: the implementation re-looks-up the same key each iteration (no
-    // iterator advance), so iteration terminates only when the bool callback
-    // returns false. Verified behavior: first object is visited, false stops.
     auto mgr = std::make_shared<mmp::manager>();
-    REQUIRE(mgr->init_plugin("plug1", good_plugin_init) == 0);
+    REQUIRE(mgr->init_plugin("plugA", plugin_a_two_objects_init) == 0);
+    REQUIRE(mgr->init_plugin("plugB", plugin_b_two_objects_init) == 0);
 
-    int visited = 0;
-    std::string seen_object;
-    std::string seen_plugin;
     test_factory factory;
+    std::vector<std::string> seen;
     mgr->foreach_all_object_parameter(factory,
         [&](const mmp::plugin_param_ptr& _pp, const mmp::object_param_ptr& _op)
         {
-            ++visited;
-            seen_object.assign((const char*)_op->id_.bytes(), (size_t)_op->id_.size());
-            seen_plugin.assign((const char*)_pp->id_.bytes(), (size_t)_pp->id_.size());
-            return false;   // stop after first visit
+            seen.push_back(parameter_key(_pp, _op));
         });
 
-    REQUIRE(visited == 1);
-    REQUIRE(seen_object == "test.object");
-    REQUIRE(seen_plugin == "plug1");
+    // the containers are unordered: compare the visited set, not the order
+    std::sort(seen.begin(), seen.end());
+    REQUIRE(seen.size() == 4);
+    REQUIRE(seen[0] == "plugA/pluginA.object.1");
+    REQUIRE(seen[1] == "plugA/pluginA.object.2");
+    REQUIRE(seen[2] == "plugB/pluginB.object.1");
+    REQUIRE(seen[3] == "plugB/pluginB.object.2");
 
-    mgr->unload("plug1");
+    REQUIRE(mgr->unload("plugA") == 0);
+    REQUIRE(mgr->unload("plugB") == 0);
+}
+
+TEST_CASE("manager - foreach_all_object_parameter continues while the bool callback returns true", "[manager][foreach]")
+{
+    auto mgr = std::make_shared<mmp::manager>();
+    REQUIRE(mgr->init_plugin("plugA", plugin_a_two_objects_init) == 0);
+
+    test_factory factory;
+    std::vector<std::string> seen;
+    mgr->foreach_all_object_parameter(factory,
+        [&](const mmp::plugin_param_ptr& _pp, const mmp::object_param_ptr& _op) -> bool
+        {
+            seen.push_back(parameter_key(_pp, _op));
+            return true;
+        });
+
+    std::sort(seen.begin(), seen.end());
+    REQUIRE(seen.size() == 2);
+    REQUIRE(seen[0] == "plugA/pluginA.object.1");
+    REQUIRE(seen[1] == "plugA/pluginA.object.2");
+
+    REQUIRE(mgr->unload("plugA") == 0);
+}
+
+TEST_CASE("manager - foreach_all_object_parameter stops when the bool callback returns false", "[manager][foreach]")
+{
+    auto mgr = std::make_shared<mmp::manager>();
+    REQUIRE(mgr->init_plugin("plugA", plugin_a_two_objects_init) == 0);
+
+    test_factory factory;
+    std::vector<std::string> seen;
+    mgr->foreach_all_object_parameter(factory,
+        [&](const mmp::plugin_param_ptr& _pp, const mmp::object_param_ptr& _op) -> bool
+        {
+            seen.push_back(parameter_key(_pp, _op));
+            return seen.size() < 2;
+        });
+
+    REQUIRE(seen.size() == 2);
+    // two distinct objects: the old implementation visited the first one twice
+    REQUIRE(seen[0] != seen[1]);
+
+    REQUIRE(mgr->unload("plugA") == 0);
 }
