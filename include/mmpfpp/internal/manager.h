@@ -950,9 +950,11 @@ namespace internal {
 			return -1;
 		}
 
+		locker.lock();
 		auto objinst = __find_object_instance_sync(_plugin_id, _object_id);
+		locker.unlock();
+
 		if (!objinst) {
-			locker.unlock();
 			__log(mmpf_loglvl_warning, mm::c_format(256,
 				"The plugin(%s) object(%s) was not found",
 				_plugin_id.to_string().data(), _object_id.to_string().data()));

@@ -8,6 +8,7 @@
 
 #include <windows.h>
 
+#include <cstdlib>
 #include <cstring>
 #include <memory>
 #include <string>
@@ -65,6 +66,38 @@ struct plugin_probe
     }
 };
 
+struct shrink_object_header
+{
+    mmpf_plugin_t base;
+    int           payload = 7;
+};
+
+struct shrink_adapter : public mmp::iplugin
+{
+    MMPF_ADAPTERCLASS_MEMBER(shrink_adapter, shrink_object_header)
+};
+
+struct shrink_factory : public mmp::object_adapter<shrink_adapter, shrink_object_header>
+{
+    virtual memepp::string app_type() const override { return "test.type"; }
+
+    static shrink_factory& instance()
+    {
+        static shrink_factory f;
+        return f;
+    }
+};
+
+void set_skip_second_object(const char* _value)
+{
+    _putenv_s("MMPF_TEST_SKIP_SECOND_OBJECT", _value);
+}
+
+struct skip_env_reset
+{
+    ~skip_env_reset() { set_skip_second_object(""); }
+};
+
 } // namespace
 
 TEST_CASE("manager - unload invokes the plugin exit function once", "[manager][exit]")
@@ -110,4 +143,48 @@ TEST_CASE("manager - resume re-initializes and the next pause exits again", "[ma
 
     REQUIRE(mgr->try_pause("dynplug") == 0);
     REQUIRE(probe.exit_count() == 2);
+}
+
+TEST_CASE("manager - create_object reports an error when the resumed plugin lost an object", "[manager][create]")
+{
+    skip_env_reset reset_env;
+
+    plugin_probe probe;
+    REQUIRE(probe.open());
+    REQUIRE(probe.exit_reset() == 0);
+
+    set_skip_second_object("0");
+
+    auto mgr = std::make_shared<mmp::manager>();
+    REQUIRE(mgr->load_by_path("dynplug", plugin_dll_path()) == 0);
+
+    REQUIRE(mgr->try_pause("dynplug") == 0);
+
+    // The plugin is reloaded here and registers only dyn.object, so the object
+    // parameters still know dyn.object2 while the instance does not.
+    set_skip_second_object("1");
+    REQUIRE(mgr->resume("dynplug") == 0);
+
+    mmp::app_service_adapter app;
+    shrink_factory factory;
+
+    bool thrown = false;
+    long cec = -999;
+    std::shared_ptr<shrink_adapter> obj;
+
+    try {
+        auto result = mgr->create_object("dyn.object2", "dynplug", app, factory);
+        obj = std::get<0>(result);
+        cec = (long)std::get<1>(result);
+    }
+    catch (...) {
+        thrown = true;
+    }
+
+    // A missing object must come back as an error code, never as an exception.
+    REQUIRE_FALSE(thrown);
+    REQUIRE(obj == nullptr);
+    REQUIRE(cec == -1);
+
+    mgr->unload("dynplug");
 }

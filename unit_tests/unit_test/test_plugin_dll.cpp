@@ -7,6 +7,9 @@
 
 #include <mmpfpp/external/plugin_registrar.h>
 
+#include <cstdlib>
+#include <cstring>
+
 namespace {
 
 int g_exit_calls = 0;
@@ -63,6 +66,15 @@ MemeInteger_t mmpf_init(const mmpf_init_params_t* _params, mmint_t _stsize,
     if (ec) return ec;
     ec = reg.register_object<plugin_helper>("dyn.object", (const MemeByte_t*)"test.type", 9);
     if (ec) return ec;
+
+    // The test for the "object set shrinks after resume" path sets this
+    // variable before reloading the plugin.
+    const char* skip_second = std::getenv("MMPF_TEST_SKIP_SECOND_OBJECT");
+    if (!skip_second || std::strcmp(skip_second, "1") != 0) {
+        ec = reg.register_object<plugin_helper>("dyn.object2", (const MemeByte_t*)"test.type", 9);
+        if (ec) return ec;
+    }
+
     *_out = plugin_exit;
     return 0;
 }
