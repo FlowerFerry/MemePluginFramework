@@ -1192,6 +1192,22 @@ namespace internal {
 			app_service_adapter& _app_service,
             __object_factory& _factory)
 	{
+        static_assert(factory_instance_traits<__object_factory>::value,
+                      "factory must provide: static Factory& instance()");
+
+        if constexpr (factory_instance_traits<__object_factory>::value)
+        {
+            // The adapter is destroyed through Factory::instance(), so the
+            // factory passed in must be that very singleton.
+            if (&_factory != &__object_factory::instance())
+            {
+                __log(mmpf_loglvl_error,
+                    "create_object: the factory instance must be Factory::instance()");
+                return std::make_tuple(
+                    std::shared_ptr<typename __object_factory::derive_adapter_t>{}, errno_t(-1));
+            }
+        }
+
         iplugin* plug_ptr = nullptr;
         auto result = create_object_ptr(_object_id, _plugin_id, _app_service, _factory, plug_ptr);
         if (result < 0)

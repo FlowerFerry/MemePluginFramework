@@ -261,18 +261,43 @@ MemeInteger_t app_type_plugin_init(const mmpf_init_params* _params, mmint_t _sts
 
 struct app_type_factory : public mmp::object_adapter<test_adapter, test_object_header>
 {
-    memepp::string type_;
+    // The factory is a singleton, so tests configure the type through this
+    // static value instead of constructing a new instance.
+    static memepp::string& configured_type()
+    {
+        static memepp::string value{ memepp::string("test.type", 9) };
+        return value;
+    }
 
-    explicit app_type_factory(memepp::string _type) : type_(std::move(_type)) {}
-
-    virtual memepp::string app_type() const override { return type_; }
+    virtual memepp::string app_type() const override { return configured_type(); }
 
     static app_type_factory& instance()
     {
-        static app_type_factory f{ memepp::string("test.type", 9) };
+        static app_type_factory f;
         return f;
     }
 };
+
+// Compile-time contract checks for the factory.
+struct no_instance_factory : public mmp::object_adapter<test_adapter, test_object_header>
+{
+    virtual memepp::string app_type() const override { return "test.type"; }
+};
+
+static_assert(mmp::factory_instance_traits<test_factory>::value,
+              "test_factory must satisfy the factory contract");
+static_assert(!mmp::factory_instance_traits<no_instance_factory>::value,
+              "a factory without static instance() must be rejected");
+
+// The singleton_factory mixin supplies the required instance() member.
+struct mixin_factory : public mmp::object_adapter<test_adapter, test_object_header>,
+                       public mmp::singleton_factory<mixin_factory>
+{
+    virtual memepp::string app_type() const override { return "test.type"; }
+};
+
+static_assert(mmp::factory_instance_traits<mixin_factory>::value,
+              "singleton_factory must provide the required instance()");
 
 // ---------------------------------------------------------------------------
 // create_object failure-path fixtures: count create/destroy calls so a leaked
@@ -423,7 +448,7 @@ TEST_CASE("manager - create factory produces a shared instance", "[manager]")
     REQUIRE(mgr->init_plugin("plug1", good_plugin_init) == 0);
 
     mmp::app_service_adapter app;
-    test_factory factory;
+    test_factory& factory = test_factory::instance();
 
     auto [obj, ec] = mgr->create_object("test.object", "plug1", app, factory);
     REQUIRE(ec == 0);
@@ -504,7 +529,7 @@ TEST_CASE("manager - create_object success and object payload", "[manager][creat
     REQUIRE(mgr->init_plugin("plug1", good_plugin_init) == 0);
 
     mmp::app_service_adapter app;
-    test_factory factory;
+    test_factory& factory = test_factory::instance();
 
     auto [obj, ec] = mgr->create_object("test.object", "plug1", app, factory);
     REQUIRE(ec == 0);
@@ -517,13 +542,36 @@ TEST_CASE("manager - create_object success and object payload", "[manager][creat
     mgr->unload("plug1");
 }
 
+TEST_CASE("manager - create_object rejects a non-singleton factory", "[manager][create]")
+{
+    auto mgr = mmp::manager::create();
+    REQUIRE(mgr->init_plugin("plug1", good_plugin_init) == 0);
+
+    mmp::app_service_adapter app;
+
+    // A local factory is not Factory::instance(); the adapter would be destroyed
+    // through a different object, so it must be rejected.
+    test_factory local_factory;
+    auto [obj, ec] = mgr->create_object("test.object", "plug1", app, local_factory);
+    REQUIRE(ec == -1);
+    REQUIRE(obj == nullptr);
+
+    // The singleton works as before.
+    auto [obj2, ec2] = mgr->create_object("test.object", "plug1", app, test_factory::instance());
+    REQUIRE(ec2 == 0);
+    REQUIRE(obj2 != nullptr);
+    obj2.reset();
+
+    REQUIRE(mgr->unload("plug1") == 0);
+}
+
 TEST_CASE("manager - create_object unknown object id returns -1", "[manager][create]")
 {
     auto mgr = mmp::manager::create();
     REQUIRE(mgr->init_plugin("plug1", good_plugin_init) == 0);
 
     mmp::app_service_adapter app;
-    test_factory factory;
+    test_factory& factory = test_factory::instance();
 
     auto [obj, ec] = mgr->create_object("no.such.object", "plug1", app, factory);
     REQUIRE(ec < 0);
@@ -536,7 +584,7 @@ TEST_CASE("manager - create_object unknown plugin id returns -1", "[manager][cre
 {
     auto mgr = mmp::manager::create();
     mmp::app_service_adapter app;
-    test_factory factory;
+    test_factory& factory = test_factory::instance();
 
     auto [obj, ec] = mgr->create_object("test.object", "no.such.plugin", app, factory);
     REQUIRE(ec < 0);
@@ -549,7 +597,7 @@ TEST_CASE("manager - create_object with mismatched app_type fails", "[manager][c
     REQUIRE(mgr->init_plugin("plug1", good_plugin_init) == 0);
 
     mmp::app_service_adapter app;
-    wrong_type_factory factory;
+    wrong_type_factory& factory = wrong_type_factory::instance();
 
     auto [obj, ec] = mgr->create_object("test.object", "plug1", app, factory);
     REQUIRE(ec < 0);
@@ -564,7 +612,7 @@ TEST_CASE("manager - unload busy while created object still alive", "[manager][c
     REQUIRE(mgr->init_plugin("plug1", good_plugin_init) == 0);
 
     mmp::app_service_adapter app;
-    test_factory factory;
+    test_factory& factory = test_factory::instance();
 
     auto [obj, ec] = mgr->create_object("test.object", "plug1", app, factory);
     REQUIRE(ec == 0);
@@ -633,7 +681,7 @@ TEST_CASE("manager - busy unload does not notify and keeps the plugin usable", "
         [&](const memepp::string_view&, const memepp::string_view&) { ++uninstalled; });
 
     mmp::app_service_adapter app;
-    test_factory factory;
+    test_factory& factory = test_factory::instance();
 
     auto [obj, ec] = mgr->create_object("test.object", "plug1", app, factory);
     REQUIRE(ec == 0);
@@ -664,7 +712,7 @@ TEST_CASE("manager - unload with timeout waits for the last object", "[manager][
         [&](const memepp::string_view&, const memepp::string_view&) { ++uninstalled; });
 
     mmp::app_service_adapter app;
-    test_factory factory;
+    test_factory& factory = test_factory::instance();
 
     auto [obj, ec] = mgr->create_object("test.object", "plug1", app, factory);
     REQUIRE(ec == 0);
@@ -697,7 +745,7 @@ TEST_CASE("manager - unload with timeout reports busy when the object stays aliv
         [&](const memepp::string_view&, const memepp::string_view&) { ++uninstalled; });
 
     mmp::app_service_adapter app;
-    test_factory factory;
+    test_factory& factory = test_factory::instance();
 
     auto [obj, ec] = mgr->create_object("test.object", "plug1", app, factory);
     REQUIRE(ec == 0);
@@ -834,7 +882,7 @@ TEST_CASE("manager - log callback receives framework messages", "[manager][log]"
 
     // unknown plugin creation logs a warning
     mmp::app_service_adapter app;
-    test_factory factory;
+    test_factory& factory = test_factory::instance();
     auto [obj, ec] = mgr->create_object("ghost", "ghost", app, factory);
     REQUIRE(ec < 0);
     REQUIRE(logged >= 1);
@@ -871,7 +919,7 @@ TEST_CASE("manager - a rejected plugin object is destroyed", "[manager][create]"
     mmp::app_service_adapter app;
     // Reports the registered type, so the plugin object is actually created and
     // then rejected by the post-creation validation.
-    test_factory factory;
+    test_factory& factory = test_factory::instance();
 
     auto [obj, ec] = mgr->create_object("counted.object", "plug_count", app, factory);
 
@@ -894,7 +942,7 @@ TEST_CASE("manager - an object is destroyed when the adapter throws", "[manager]
     REQUIRE(mgr->init_plugin("plug_count", counting_plugin_init) == 0);
 
     mmp::app_service_adapter app;
-    throwing_factory factory;
+    throwing_factory& factory = throwing_factory::instance();
 
     bool thrown = false;
     try {
@@ -925,7 +973,8 @@ TEST_CASE("manager - app_type with an embedded NUL keeps every byte", "[manager]
     REQUIRE(mgr->init_plugin("plug_nul", app_type_plugin_init) == 0);
 
     mmp::app_service_adapter app;
-    app_type_factory factory{ memepp::string(type_bytes, 5) };
+    app_type_factory::configured_type() = memepp::string(type_bytes, 5);
+    app_type_factory& factory = app_type_factory::instance();
     auto [obj, ec] = mgr->create_object("app.object", "plug_nul", app, factory);
     REQUIRE(ec == 0);
     REQUIRE(obj != nullptr);
@@ -951,7 +1000,8 @@ TEST_CASE("manager - a negative app_type length means NUL terminated", "[manager
     REQUIRE(mgr->init_plugin("plug_neg", app_type_plugin_init) == 0);
 
     mmp::app_service_adapter app;
-    app_type_factory factory{ memepp::string(type_bytes, 9) };
+    app_type_factory::configured_type() = memepp::string(type_bytes, 9);
+    app_type_factory& factory = app_type_factory::instance();
     auto [obj, ec] = mgr->create_object("app.object", "plug_neg", app, factory);
     REQUIRE(ec == 0);
     obj.reset();
@@ -992,7 +1042,7 @@ TEST_CASE("manager - foreach_all_object_parameter visits every plugin/object pai
     REQUIRE(mgr->init_plugin("plugA", plugin_a_two_objects_init) == 0);
     REQUIRE(mgr->init_plugin("plugB", plugin_b_two_objects_init) == 0);
 
-    test_factory factory;
+    test_factory& factory = test_factory::instance();
     std::vector<std::string> seen;
     mgr->foreach_all_object_parameter(factory,
         [&](const mmp::plugin_param_ptr& _pp, const mmp::object_param_ptr& _op)
@@ -1017,7 +1067,7 @@ TEST_CASE("manager - foreach_all_object_parameter continues while the bool callb
     auto mgr = mmp::manager::create();
     REQUIRE(mgr->init_plugin("plugA", plugin_a_two_objects_init) == 0);
 
-    test_factory factory;
+    test_factory& factory = test_factory::instance();
     std::vector<std::string> seen;
     mgr->foreach_all_object_parameter(factory,
         [&](const mmp::plugin_param_ptr& _pp, const mmp::object_param_ptr& _op) -> bool
@@ -1039,7 +1089,7 @@ TEST_CASE("manager - foreach_all_object_parameter stops when the bool callback r
     auto mgr = mmp::manager::create();
     REQUIRE(mgr->init_plugin("plugA", plugin_a_two_objects_init) == 0);
 
-    test_factory factory;
+    test_factory& factory = test_factory::instance();
     std::vector<std::string> seen;
     mgr->foreach_all_object_parameter(factory,
         [&](const mmp::plugin_param_ptr& _pp, const mmp::object_param_ptr& _op) -> bool

@@ -6,6 +6,7 @@
 #include <memepp/string.hpp>
 
 #include <functional>
+#include <type_traits>
 
 namespace mmpfpp {
 namespace internal {
@@ -36,6 +37,27 @@ namespace internal {
 		virtual struct iplugin * create_adapt(void * _object, const std::function<mmpf_destroy_func_t> & _dfp)
 		{
 			return new T((U *)_object, _dfp);
+		}
+	};
+
+	//! @brief Compile-time contract of an object factory: it must expose
+	//! `static Factory& instance()`, and that instance is the only factory
+	//! manager::create_object() accepts.
+	template<typename _Ty, typename = void>
+	struct factory_instance_traits : std::false_type {};
+
+	template<typename _Ty>
+	struct factory_instance_traits<_Ty, std::void_t<decltype(_Ty::instance())>>
+		: std::is_same<decltype(_Ty::instance()), _Ty&> {};
+
+	//! @brief Optional helper that provides the required instance() member.
+	template<typename _Derived>
+	struct singleton_factory
+	{
+		static _Derived& instance() noexcept
+		{
+			static _Derived value;
+			return value;
 		}
 	};
 

@@ -168,7 +168,7 @@ TEST_CASE("manager - create_object reports an error when the resumed plugin lost
     REQUIRE(mgr->resume("dynplug") == 0);
 
     mmp::app_service_adapter app;
-    shrink_factory factory;
+    shrink_factory& factory = shrink_factory::instance();
 
     bool thrown = false;
     long cec = -999;
@@ -206,7 +206,7 @@ TEST_CASE("manager - create_object is rejected while the exit callback runs", "[
     std::this_thread::sleep_for(std::chrono::milliseconds(150));
 
     mmp::app_service_adapter app;
-    shrink_factory factory;
+    shrink_factory& factory = shrink_factory::instance();
 
     bool thrown = false;
     long cec = -999;
@@ -249,7 +249,7 @@ TEST_CASE("manager - try_pause with timeout waits for the last object", "[manage
     REQUIRE(mgr->load_by_path("dynplug", plugin_dll_path()) == 0);
 
     mmp::app_service_adapter app;
-    shrink_factory factory;
+    shrink_factory& factory = shrink_factory::instance();
 
     auto [obj, ec] = mgr->create_object("dyn.object", "dynplug", app, factory);
     REQUIRE(ec == 0);
@@ -282,7 +282,7 @@ TEST_CASE("manager - try_pause with timeout reports busy when the object stays a
     REQUIRE(mgr->load_by_path("dynplug", plugin_dll_path()) == 0);
 
     mmp::app_service_adapter app;
-    shrink_factory factory;
+    shrink_factory& factory = shrink_factory::instance();
 
     auto [obj, ec] = mgr->create_object("dyn.object", "dynplug", app, factory);
     REQUIRE(ec == 0);
