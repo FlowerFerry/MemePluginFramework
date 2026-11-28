@@ -9,6 +9,7 @@
 #include <new>
 #include <string>
 #include <thread>
+#include <type_traits>
 #include <vector>
 
 namespace mmp = mmpfpp::internal;
@@ -404,14 +405,37 @@ TEST_CASE("plugin_valid - tampered fields fail", "[plugin_valid]")
 
 TEST_CASE("manager - init_plugin success with static plugin", "[manager]")
 {
-    auto mgr = std::make_shared<mmp::manager>();
+    auto mgr = mmp::manager::create();
     REQUIRE(mgr->init_plugin("plug1", good_plugin_init) == 0);
+    REQUIRE(mgr->unload("plug1") == 0);
+}
+
+TEST_CASE("manager - create factory produces a shared instance", "[manager]")
+{
+    // A stack instance cannot work: weak_from_this() would be empty and every
+    // plugin reference booked by create_object() would leak.
+    static_assert(!std::is_constructible<mmp::manager>::value,
+                  "manager must be created through manager::create()");
+
+    auto mgr = mmp::manager::create();
+    REQUIRE(mgr != nullptr);
+
+    REQUIRE(mgr->init_plugin("plug1", good_plugin_init) == 0);
+
+    mmp::app_service_adapter app;
+    test_factory factory;
+
+    auto [obj, ec] = mgr->create_object("test.object", "plug1", app, factory);
+    REQUIRE(ec == 0);
+    REQUIRE(obj != nullptr);
+    obj.reset();
+
     REQUIRE(mgr->unload("plug1") == 0);
 }
 
 TEST_CASE("manager - init_plugin propagates plugin error code", "[manager]")
 {
-    auto mgr = std::make_shared<mmp::manager>();
+    auto mgr = mmp::manager::create();
     REQUIRE(mgr->init_plugin("plug_fail", failing_plugin_init) == -123);
     // failed init must leave no state behind
     REQUIRE(mgr->unload("plug_fail") == MGEC__NOENT);
@@ -419,53 +443,53 @@ TEST_CASE("manager - init_plugin propagates plugin error code", "[manager]")
 
 TEST_CASE("manager - init_plugin rejects plugin without exit function", "[manager]")
 {
-    auto mgr = std::make_shared<mmp::manager>();
+    auto mgr = mmp::manager::create();
     REQUIRE(mgr->init_plugin("plug_noexit", no_exit_plugin_init) == -1);
     REQUIRE(mgr->unload("plug_noexit") == MGEC__NOENT);
 }
 
 TEST_CASE("manager - init_plugin cancels when plugin registers no object", "[manager]")
 {
-    auto mgr = std::make_shared<mmp::manager>();
+    auto mgr = mmp::manager::create();
     REQUIRE(mgr->init_plugin("plug_empty", empty_plugin_init) == MGEC__CANCELED);
     REQUIRE(mgr->unload("plug_empty") == MGEC__NOENT);
 }
 
 TEST_CASE("manager - init_plugin catches throwing plugin", "[manager]")
 {
-    auto mgr = std::make_shared<mmp::manager>();
+    auto mgr = mmp::manager::create();
     REQUIRE(mgr->init_plugin("plug_throw", throwing_plugin_init) == -1);
     REQUIRE(mgr->unload("plug_throw") == MGEC__NOENT);
 }
 
 TEST_CASE("manager - init_plugin rejects incompatible framework version", "[manager]")
 {
-    auto mgr = std::make_shared<mmp::manager>();
+    auto mgr = mmp::manager::create();
     REQUIRE(mgr->init_plugin("plug_ver", bad_version_plugin_init) != 0);
     REQUIRE(mgr->unload("plug_ver") == MGEC__NOENT);
 }
 
 TEST_CASE("manager - unload of unknown plugin returns MGEC__NOENT", "[manager]")
 {
-    auto mgr = std::make_shared<mmp::manager>();
+    auto mgr = mmp::manager::create();
     REQUIRE(mgr->unload("nope") == MGEC__NOENT);
 }
 
 TEST_CASE("manager - resume of unknown plugin returns MGEC__NOENT", "[manager]")
 {
-    auto mgr = std::make_shared<mmp::manager>();
+    auto mgr = mmp::manager::create();
     REQUIRE(mgr->resume("nope") == MGEC__NOENT);
 }
 
 TEST_CASE("manager - try_pause of unknown plugin returns 0", "[manager]")
 {
-    auto mgr = std::make_shared<mmp::manager>();
+    auto mgr = mmp::manager::create();
     REQUIRE(mgr->try_pause("nope") == 0);
 }
 
 TEST_CASE("manager - load_by_path with nonexistent file returns error", "[manager]")
 {
-    auto mgr = std::make_shared<mmp::manager>();
+    auto mgr = mmp::manager::create();
     REQUIRE(mgr->load_by_path("plug_path", "Z:/definitely/not/here.dll") < 0);
     REQUIRE(mgr->unload("plug_path") == MGEC__NOENT);
 }
@@ -476,7 +500,7 @@ TEST_CASE("manager - load_by_path with nonexistent file returns error", "[manage
 
 TEST_CASE("manager - create_object success and object payload", "[manager][create]")
 {
-    auto mgr = std::make_shared<mmp::manager>();
+    auto mgr = mmp::manager::create();
     REQUIRE(mgr->init_plugin("plug1", good_plugin_init) == 0);
 
     mmp::app_service_adapter app;
@@ -495,7 +519,7 @@ TEST_CASE("manager - create_object success and object payload", "[manager][creat
 
 TEST_CASE("manager - create_object unknown object id returns -1", "[manager][create]")
 {
-    auto mgr = std::make_shared<mmp::manager>();
+    auto mgr = mmp::manager::create();
     REQUIRE(mgr->init_plugin("plug1", good_plugin_init) == 0);
 
     mmp::app_service_adapter app;
@@ -510,7 +534,7 @@ TEST_CASE("manager - create_object unknown object id returns -1", "[manager][cre
 
 TEST_CASE("manager - create_object unknown plugin id returns -1", "[manager][create]")
 {
-    auto mgr = std::make_shared<mmp::manager>();
+    auto mgr = mmp::manager::create();
     mmp::app_service_adapter app;
     test_factory factory;
 
@@ -521,7 +545,7 @@ TEST_CASE("manager - create_object unknown plugin id returns -1", "[manager][cre
 
 TEST_CASE("manager - create_object with mismatched app_type fails", "[manager][create]")
 {
-    auto mgr = std::make_shared<mmp::manager>();
+    auto mgr = mmp::manager::create();
     REQUIRE(mgr->init_plugin("plug1", good_plugin_init) == 0);
 
     mmp::app_service_adapter app;
@@ -536,7 +560,7 @@ TEST_CASE("manager - create_object with mismatched app_type fails", "[manager][c
 
 TEST_CASE("manager - unload busy while created object still alive", "[manager][create]")
 {
-    auto mgr = std::make_shared<mmp::manager>();
+    auto mgr = mmp::manager::create();
     REQUIRE(mgr->init_plugin("plug1", good_plugin_init) == 0);
 
     mmp::app_service_adapter app;
@@ -560,7 +584,7 @@ TEST_CASE("manager - unload busy while created object still alive", "[manager][c
 
 TEST_CASE("manager - objloaded callback fires on init_plugin", "[manager][callback]")
 {
-    auto mgr = std::make_shared<mmp::manager>();
+    auto mgr = mmp::manager::create();
 
     int loaded = 0;
     std::string loaded_plugin, loaded_object;
@@ -582,7 +606,7 @@ TEST_CASE("manager - objloaded callback fires on init_plugin", "[manager][callba
 
 TEST_CASE("manager - uninstall callback fires on unload", "[manager][callback]")
 {
-    auto mgr = std::make_shared<mmp::manager>();
+    auto mgr = mmp::manager::create();
     REQUIRE(mgr->init_plugin("plug1", good_plugin_init) == 0);
 
     int unloaded = 0;
@@ -601,7 +625,7 @@ TEST_CASE("manager - uninstall callback fires on unload", "[manager][callback]")
 
 TEST_CASE("manager - busy unload does not notify and keeps the plugin usable", "[manager][callback]")
 {
-    auto mgr = std::make_shared<mmp::manager>();
+    auto mgr = mmp::manager::create();
     REQUIRE(mgr->init_plugin("plug1", good_plugin_init) == 0);
 
     int uninstalled = 0;
@@ -632,7 +656,7 @@ TEST_CASE("manager - busy unload does not notify and keeps the plugin usable", "
 
 TEST_CASE("manager - unload with timeout waits for the last object", "[manager][callback]")
 {
-    auto mgr = std::make_shared<mmp::manager>();
+    auto mgr = mmp::manager::create();
     REQUIRE(mgr->init_plugin("plug1", good_plugin_init) == 0);
 
     int uninstalled = 0;
@@ -665,7 +689,7 @@ TEST_CASE("manager - unload with timeout waits for the last object", "[manager][
 
 TEST_CASE("manager - unload with timeout reports busy when the object stays alive", "[manager][callback]")
 {
-    auto mgr = std::make_shared<mmp::manager>();
+    auto mgr = mmp::manager::create();
     REQUIRE(mgr->init_plugin("plug1", good_plugin_init) == 0);
 
     int uninstalled = 0;
@@ -701,7 +725,7 @@ TEST_CASE("manager - objloaded callbacks skip objects without a subscriber", "[m
     // Two managers cover both container orders: whichever object is visited
     // first, the subscribed one must still be notified.
     {
-        auto mgr = std::make_shared<mmp::manager>();
+        auto mgr = mmp::manager::create();
         mgr->register_objloaded_callback("caller", "type.b",
             [&](const memepp::string_view&, const memepp::string_view& _oid)
             {
@@ -714,7 +738,7 @@ TEST_CASE("manager - objloaded callbacks skip objects without a subscriber", "[m
     }
 
     {
-        auto mgr = std::make_shared<mmp::manager>();
+        auto mgr = mmp::manager::create();
         mgr->register_objloaded_callback("caller", "type.a",
             [&](const memepp::string_view&, const memepp::string_view& _oid)
             {
@@ -734,7 +758,7 @@ TEST_CASE("manager - objloaded callbacks skip objects without a subscriber", "[m
 
 TEST_CASE("manager - throwing callbacks do not break init/unload", "[manager][callback]")
 {
-    auto mgr = std::make_shared<mmp::manager>();
+    auto mgr = mmp::manager::create();
 
     mgr->register_objloaded_callback("caller", "test.type",
         [](const memepp::string_view&, const memepp::string_view&)
@@ -803,7 +827,7 @@ TEST_CASE("app_service_adapter - log callback with null app is a no-op", "[app_s
 
 TEST_CASE("manager - log callback receives framework messages", "[manager][log]")
 {
-    auto mgr = std::make_shared<mmp::manager>();
+    auto mgr = mmp::manager::create();
 
     int logged = 0;
     mgr->set_log_callback([&](mmpf_loglvl_e, const memepp::string_view&) { ++logged; });
@@ -841,7 +865,7 @@ TEST_CASE("manager - a rejected plugin object is destroyed", "[manager][create]"
     g_object_fill_type   = (const MemeByte_t*)"bad.type";
     g_object_fill_length = 8;
 
-    auto mgr = std::make_shared<mmp::manager>();
+    auto mgr = mmp::manager::create();
     REQUIRE(mgr->init_plugin("plug_count", counting_plugin_init) == 0);
 
     mmp::app_service_adapter app;
@@ -866,7 +890,7 @@ TEST_CASE("manager - an object is destroyed when the adapter throws", "[manager]
     g_object_fill_type   = (const MemeByte_t*)"test.type";
     g_object_fill_length = 9;
 
-    auto mgr = std::make_shared<mmp::manager>();
+    auto mgr = mmp::manager::create();
     REQUIRE(mgr->init_plugin("plug_count", counting_plugin_init) == 0);
 
     mmp::app_service_adapter app;
@@ -897,7 +921,7 @@ TEST_CASE("manager - app_type with an embedded NUL keeps every byte", "[manager]
     g_app_type_bytes  = type_bytes;
     g_app_type_length = 5;
 
-    auto mgr = std::make_shared<mmp::manager>();
+    auto mgr = mmp::manager::create();
     REQUIRE(mgr->init_plugin("plug_nul", app_type_plugin_init) == 0);
 
     mmp::app_service_adapter app;
@@ -916,7 +940,7 @@ TEST_CASE("manager - a negative app_type length means NUL terminated", "[manager
     g_app_type_bytes  = type_bytes;
     g_app_type_length = -1;
 
-    auto mgr = std::make_shared<mmp::manager>();
+    auto mgr = mmp::manager::create();
 
     int uninstall_fired = 0;
     mgr->register_uninstall_callback(
@@ -943,7 +967,7 @@ TEST_CASE("manager - an invalid app_type is rejected at registration", "[manager
     g_app_type_length = 0;
 
     {
-        auto mgr = std::make_shared<mmp::manager>();
+        auto mgr = mmp::manager::create();
         REQUIRE(mgr->init_plugin("plug_zero", app_type_plugin_init) == MGEC__INVAL);
         REQUIRE(mgr->unload("plug_zero") == MGEC__NOENT);
     }
@@ -952,7 +976,7 @@ TEST_CASE("manager - an invalid app_type is rejected at registration", "[manager
     g_app_type_length = 9;
 
     {
-        auto mgr = std::make_shared<mmp::manager>();
+        auto mgr = mmp::manager::create();
         REQUIRE(mgr->init_plugin("plug_null", app_type_plugin_init) == MGEC__INVAL);
         REQUIRE(mgr->unload("plug_null") == MGEC__NOENT);
     }
@@ -964,7 +988,7 @@ TEST_CASE("manager - an invalid app_type is rejected at registration", "[manager
 
 TEST_CASE("manager - foreach_all_object_parameter visits every plugin/object pair", "[manager][foreach]")
 {
-    auto mgr = std::make_shared<mmp::manager>();
+    auto mgr = mmp::manager::create();
     REQUIRE(mgr->init_plugin("plugA", plugin_a_two_objects_init) == 0);
     REQUIRE(mgr->init_plugin("plugB", plugin_b_two_objects_init) == 0);
 
@@ -990,7 +1014,7 @@ TEST_CASE("manager - foreach_all_object_parameter visits every plugin/object pai
 
 TEST_CASE("manager - foreach_all_object_parameter continues while the bool callback returns true", "[manager][foreach]")
 {
-    auto mgr = std::make_shared<mmp::manager>();
+    auto mgr = mmp::manager::create();
     REQUIRE(mgr->init_plugin("plugA", plugin_a_two_objects_init) == 0);
 
     test_factory factory;
@@ -1012,7 +1036,7 @@ TEST_CASE("manager - foreach_all_object_parameter continues while the bool callb
 
 TEST_CASE("manager - foreach_all_object_parameter stops when the bool callback returns false", "[manager][foreach]")
 {
-    auto mgr = std::make_shared<mmp::manager>();
+    auto mgr = mmp::manager::create();
     REQUIRE(mgr->init_plugin("plugA", plugin_a_two_objects_init) == 0);
 
     test_factory factory;

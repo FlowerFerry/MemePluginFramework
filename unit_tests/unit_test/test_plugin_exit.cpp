@@ -108,7 +108,7 @@ TEST_CASE("manager - unload invokes the plugin exit function once", "[manager][e
     REQUIRE(probe.open());
     REQUIRE(probe.exit_reset() == 0);
 
-    auto mgr = std::make_shared<mmp::manager>();
+    auto mgr = mmp::manager::create();
     REQUIRE(mgr->load_by_path("dynplug", plugin_dll_path()) == 0);
     REQUIRE(mgr->unload("dynplug") == 0);
 
@@ -121,7 +121,7 @@ TEST_CASE("manager - pause invokes the plugin exit function once", "[manager][ex
     REQUIRE(probe.open());
     REQUIRE(probe.exit_reset() == 0);
 
-    auto mgr = std::make_shared<mmp::manager>();
+    auto mgr = mmp::manager::create();
     REQUIRE(mgr->load_by_path("dynplug", plugin_dll_path()) == 0);
     REQUIRE(mgr->try_pause("dynplug") == 0);
 
@@ -134,7 +134,7 @@ TEST_CASE("manager - resume re-initializes and the next pause exits again", "[ma
     REQUIRE(probe.open());
     REQUIRE(probe.exit_reset() == 0);
 
-    auto mgr = std::make_shared<mmp::manager>();
+    auto mgr = mmp::manager::create();
     REQUIRE(mgr->load_by_path("dynplug", plugin_dll_path()) == 0);
 
     REQUIRE(mgr->try_pause("dynplug") == 0);
@@ -157,7 +157,7 @@ TEST_CASE("manager - create_object reports an error when the resumed plugin lost
 
     set_skip_second_object("0");
 
-    auto mgr = std::make_shared<mmp::manager>();
+    auto mgr = mmp::manager::create();
     REQUIRE(mgr->load_by_path("dynplug", plugin_dll_path()) == 0);
 
     REQUIRE(mgr->try_pause("dynplug") == 0);
@@ -199,7 +199,7 @@ TEST_CASE("manager - create_object is rejected while the exit callback runs", "[
     REQUIRE(probe.open());
     REQUIRE(probe.exit_reset() == 0);
 
-    auto mgr = std::make_shared<mmp::manager>();
+    auto mgr = mmp::manager::create();
     REQUIRE(mgr->load_by_path("dynplug", plugin_dll_path()) == 0);
 
     std::thread pauser([&] { mgr->try_pause("dynplug"); });
@@ -245,7 +245,7 @@ TEST_CASE("manager - try_pause with timeout waits for the last object", "[manage
     REQUIRE(probe.open());
     REQUIRE(probe.exit_reset() == 0);
 
-    auto mgr = std::make_shared<mmp::manager>();
+    auto mgr = mmp::manager::create();
     REQUIRE(mgr->load_by_path("dynplug", plugin_dll_path()) == 0);
 
     mmp::app_service_adapter app;
@@ -278,7 +278,7 @@ TEST_CASE("manager - try_pause with timeout reports busy when the object stays a
     REQUIRE(probe.open());
     REQUIRE(probe.exit_reset() == 0);
 
-    auto mgr = std::make_shared<mmp::manager>();
+    auto mgr = mmp::manager::create();
     REQUIRE(mgr->load_by_path("dynplug", plugin_dll_path()) == 0);
 
     mmp::app_service_adapter app;

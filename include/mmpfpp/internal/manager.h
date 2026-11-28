@@ -345,7 +345,10 @@ namespace internal {
 		typedef std::unordered_map<object_id_view_t,
 			__object_instance_ptr > object_instances_t;
 
-		manager();
+		//! @brief Creates the manager. The constructor is private because the
+		//! manager relies on shared ownership (weak_from_this) to release the
+		//! plugin references booked by create_object().
+		static std::shared_ptr<manager> create();
 //		~manager();
 
 		inline void set_log_callback(log_callback _fn);
@@ -397,6 +400,10 @@ namespace internal {
 			__function&& _fn) const;
 
 	private:
+
+		//! @brief Private: use manager::create(). A stack instance would make
+		//! weak_from_this() empty and leak every plugin reference.
+		manager();
 
 		inline void __deref_plugin(const std::shared_ptr<__plugin_instance>& _inst);
 
@@ -457,6 +464,11 @@ namespace internal {
 	{
 	}
 
+	inline std::shared_ptr<manager> manager::create()
+	{
+		return std::shared_ptr<manager>(new manager());
+	}
+
 	inline void manager::set_log_callback(log_callback _fn)
 	{
 		log_fn_.swap(_fn);
@@ -478,7 +490,11 @@ namespace internal {
 		} while (0);
 
 		auto errorCleanup = mg::util::scope_cleanup__create(
-			[this, &_plugin_id] { __remove_plugin(_plugin_id); });
+			[w = weak_from_this(), &_plugin_id] {
+				// Do not touch this if the manager was released by a callback.
+				if (auto self = w.lock())
+					self->__remove_plugin(_plugin_id);
+			});
 		
 		do {
 			std::unique_lock<std::mutex> locker(mtx_);
