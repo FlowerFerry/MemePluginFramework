@@ -847,18 +847,14 @@ TEST_CASE("app_service_adapter - invoke callback with null args returns MGEC__IN
     REQUIRE(svc.invoke_service(svc.app, nullptr, 0, nullptr) == MGEC__INVAL);
 }
 
-TEST_CASE("app_service_adapter - invoke callback dispatches to handler", "[app_service]")
+TEST_CASE("app_service_adapter - invoke reports not implemented when no handler", "[app_service]")
 {
     mmp::app_service_adapter app;
-
-    int invoked = 0;
-    std::string svc_name;
-    // invoke_fn_ is private; exercise through the C callback with a handler
-    // installed via the adapter's own plumbing is not exposed — instead verify
-    // the default (no handler) path returns 0.
     auto& svc = app.application_services();
-    REQUIRE(svc.invoke_service(svc.app, (const uint8_t*)"svc", 3, nullptr) == 0);
-    REQUIRE(invoked == 0);
+
+    // The invoke handler hook is reserved for a future version. Until it is
+    // wired, a call must report "not implemented" instead of faking success.
+    REQUIRE(svc.invoke_service(svc.app, (const uint8_t*)"svc", 3, nullptr) == MGEC__INVAL);
 }
 
 TEST_CASE("app_service_adapter - log callback with null app is a no-op", "[app_service]")

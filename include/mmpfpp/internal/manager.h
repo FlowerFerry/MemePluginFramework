@@ -149,10 +149,14 @@ namespace internal {
 
 	inline MemeInteger_t app_service_adapter::__provide_invoke(const mm::string_view & _name, void * _param)
 	{
+		// The handler hook is reserved for a future version. Until it is wired,
+		// report "invalid" instead of pretending the call succeeded.
+		if (!invoke_fn_)
+			return (MGEC__INVAL);
+
 		mm::string msg;
 		try {
-			if (invoke_fn_)
-				invoke_fn_(_name, _param);
+			invoke_fn_(_name, _param);
 			return 0;
 		}
 		catch (std::exception& ex) {
