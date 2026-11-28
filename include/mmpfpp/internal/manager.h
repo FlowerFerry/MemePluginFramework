@@ -697,12 +697,32 @@ namespace internal {
         auto pi = std::make_shared<__plugin_instance>();
         pi->id_ = _id.to_string();
         pi->dylib_ = dylib;
-        plugin_insts_.insert(std::make_pair(pi->id_, pi));
+
+        {
+            // The instance table is read and erased by other threads under the
+            // same mutex, so publishing the new instance must hold it too.
+            std::lock_guard<std::mutex> lock(mtx_);
+
+            if (plugin_insts_.find(pi->id_) != plugin_insts_.end()) {
+                // Another thread resumed the same plugin first.
+                return 0;
+            }
+            if (plugin_params_.find(_id) == plugin_params_.end()) {
+                // The plugin was unloaded while the library was loading.
+                return (MGEC__NOENT);
+            }
+
+            plugin_insts_.insert(std::make_pair(pi->id_, pi));
+        }
 
         auto pluginInstCleanup = mg::util::scope_cleanup__create([&]
         {
-            locker.lock();
-            plugin_insts_.erase(_id);
+            // Remove only the instance created here: a concurrent resume may
+            // have replaced the entry.
+            std::lock_guard<std::mutex> lock(mtx_);
+            auto inst_it = plugin_insts_.find(_id);
+            if (inst_it != plugin_insts_.end() && inst_it->second == pi)
+                plugin_insts_.erase(inst_it);
         });
 
         auto ret = init_plugin(pi->id_, func);
