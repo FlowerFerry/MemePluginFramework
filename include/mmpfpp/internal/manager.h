@@ -236,6 +236,7 @@ namespace internal {
             p->version_   = version_;
             p->ifacelang_ = ifacelang_;
             p->objects_   = objects_;
+            p->status_    = status_;
             return p;
 		}
 

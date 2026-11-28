@@ -529,6 +529,20 @@ TEST_CASE("manager - log callback receives framework messages", "[manager][log]"
 }
 
 // ---------------------------------------------------------------------------
+// plugin_parameter::copy
+// ---------------------------------------------------------------------------
+
+TEST_CASE("manager - plugin_parameter copy preserves the plugin status", "[manager][copy]")
+{
+    mmp::plugin_parameter pp;
+    pp.status_ = mmp::plugin_status_t::loaded;
+
+    auto copied = pp.copy();
+    REQUIRE(copied != nullptr);
+    REQUIRE(copied->status_ == mmp::plugin_status_t::loaded);
+}
+
+// ---------------------------------------------------------------------------
 // foreach_all_object_parameter
 // ---------------------------------------------------------------------------
 
