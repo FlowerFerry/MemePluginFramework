@@ -299,3 +299,46 @@ TEST_CASE("manager - try_pause with timeout reports busy when the object stays a
     REQUIRE(mgr->try_pause("dynplug") == 0);
     REQUIRE(probe.exit_count() == 1);
 }
+
+TEST_CASE("manager - a throwing exit is caught and unload still succeeds", "[manager][exit]")
+{
+    plugin_probe probe;
+    REQUIRE(probe.open());
+    REQUIRE(probe.exit_reset() == 0);
+
+    auto mgr = mmp::manager::create();
+    std::string logs;
+    mgr->set_log_callback([&](mmpf_loglvl_e, const memepp::string_view& _sv)
+    {
+        logs.append(reinterpret_cast<const char*>(_sv.data()), _sv.size());
+        logs.push_back('\n');
+    });
+
+    _putenv(const_cast<char*>("MMPF_TEST_EXIT_THROW=1"));
+    auto load_ec = mgr->load_by_path("dynplug", plugin_dll_path());
+    auto unload_ec = (load_ec == 0) ? mgr->unload("dynplug") : load_ec;
+    _putenv(const_cast<char*>("MMPF_TEST_EXIT_THROW="));
+
+    REQUIRE(load_ec == 0);
+    REQUIRE(unload_ec == 0);
+    REQUIRE(probe.exit_count() == 1);
+    REQUIRE(logs.find("Plugin exit callback threw") != std::string::npos);
+}
+
+TEST_CASE("manager - failing dynamic init does not log bad_function_call", "[manager][exit]")
+{
+    auto mgr = mmp::manager::create();
+    std::string logs;
+    mgr->set_log_callback([&](mmpf_loglvl_e, const memepp::string_view& _sv)
+    {
+        logs.append(reinterpret_cast<const char*>(_sv.data()), _sv.size());
+        logs.push_back('\n');
+    });
+
+    _putenv(const_cast<char*>("MMPF_TEST_INIT_FAIL=1"));
+    auto ec = mgr->load_by_path("dynplug", plugin_dll_path());
+    _putenv(const_cast<char*>("MMPF_TEST_INIT_FAIL="));
+
+    REQUIRE(ec < 0);
+    REQUIRE(logs.find("bad_function_call") == std::string::npos);
+}

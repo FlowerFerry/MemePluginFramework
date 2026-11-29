@@ -1100,3 +1100,238 @@ TEST_CASE("manager - foreach_all_object_parameter stops when the bool callback r
 
     REQUIRE(mgr->unload("plugA") == 0);
 }
+
+// ---------------------------------------------------------------------------
+// Cross-module exception handling
+// ---------------------------------------------------------------------------
+
+namespace {
+
+struct throwing_destroy_object
+{
+    mmpf_plugin_t base;
+};
+
+int g_throwing_destroy_calls = 0;
+
+void* throwing_destroy_create(mmpf_obj_params* _params, mmint_t _stsize)
+{
+    if (!_params || _stsize < (mmint_t)sizeof(mmpf_obj_params_t))
+        return nullptr;
+
+    auto* obj = new throwing_destroy_object();
+    obj->base.object = obj;
+
+    MemeInteger_t ec = _params->preproc(&obj->base, sizeof(throwing_destroy_object),
+                                        (const MemeByte_t*)"throw.type", 10);
+    if (ec) {
+        delete obj;
+        return nullptr;
+    }
+    return obj;
+}
+
+MemeInteger_t throwing_destroy_destroy(void* _p)
+{
+    ++g_throwing_destroy_calls;
+    delete static_cast<throwing_destroy_object*>(_p);
+    throw std::runtime_error("destroy boom");
+}
+
+struct throwing_destroy_helper
+{
+    static void* create_func(mmpf_obj_params* _p, mmint_t _s) { return throwing_destroy_create(_p, _s); }
+    static MemeInteger_t destroy_func(void* _p) { return throwing_destroy_destroy(_p); }
+};
+
+MemeInteger_t throwing_destroy_plugin_init(const mmpf_init_params* _params, mmint_t _stsize,
+                                           mmpf_exit_func_ptr* _out)
+{
+    mmpfpp::external::plugin_registrar reg(_params, _stsize);
+    auto ec = reg.init();
+    if (ec) return ec;
+    ec = reg.register_object<throwing_destroy_helper>("td.object",
+                                                      (const MemeByte_t*)"throw.type", 10);
+    if (ec) return ec;
+    *_out = test_exit_func;
+    return 0;
+}
+
+struct throwing_destroy_adapter : public mmp::iplugin
+{
+    MMPF_ADAPTERCLASS_MEMBER(throwing_destroy_adapter, throwing_destroy_object)
+};
+
+struct throwing_destroy_factory
+    : public mmp::object_adapter<throwing_destroy_adapter, throwing_destroy_object>
+{
+    memepp::string app_type() const override { return "throw.type"; }
+
+    static throwing_destroy_factory& instance()
+    {
+        static throwing_destroy_factory factory;
+        return factory;
+    }
+};
+
+} // namespace
+
+TEST_CASE("manager - destroy callback throwing is caught", "[manager][create]")
+{
+    auto mgr = mmp::manager::create();
+    std::string logs;
+    mgr->set_log_callback([&](mmpf_loglvl_e, const memepp::string_view& _sv)
+    {
+        logs.append(reinterpret_cast<const char*>(_sv.data()), _sv.size());
+        logs.push_back('\n');
+    });
+
+    REQUIRE(mgr->init_plugin("plug_td", throwing_destroy_plugin_init) == 0);
+
+    mmp::app_service_adapter app;
+    auto [obj, ec] = mgr->create_object("td.object", "plug_td", app,
+                                        throwing_destroy_factory::instance());
+    REQUIRE(ec == 0);
+    REQUIRE(obj != nullptr);
+
+    g_throwing_destroy_calls = 0;
+    obj.reset();   // adapter dtor calls the plugin destroy callback, which throws
+    REQUIRE(g_throwing_destroy_calls == 1);
+    REQUIRE(logs.find("Plugin destroy callback threw") != std::string::npos);
+
+    REQUIRE(mgr->unload("plug_td") == 0);
+}
+
+TEST_CASE("manager - failing plugin init logs a reason, not bad_function_call", "[manager][log]")
+{
+    auto mgr = mmp::manager::create();
+    std::string logs;
+    mgr->set_log_callback([&](mmpf_loglvl_e, const memepp::string_view& _sv)
+    {
+        logs.append(reinterpret_cast<const char*>(_sv.data()), _sv.size());
+        logs.push_back('\n');
+    });
+
+    REQUIRE(mgr->init_plugin("plug_throw", throwing_plugin_init) == -1);
+    REQUIRE(logs.find("unknown exception") != std::string::npos);
+    REQUIRE(logs.find("bad_function_call") == std::string::npos);
+}
+
+TEST_CASE("manager - log callback may re-enter the manager", "[manager][log]")
+{
+    auto mgr = mmp::manager::create();
+    int calls = 0;
+    mgr->set_log_callback([&](mmpf_loglvl_e, const memepp::string_view&)
+    {
+        ++calls;
+        // Both calls take the manager lock; they must not deadlock here.
+        (void)mgr->try_pause("no.such.plugin");
+        (void)mgr->try_pause_idle();
+    });
+
+    REQUIRE(mgr->init_plugin("plug_throw", throwing_plugin_init) == -1);
+
+    mmp::app_service_adapter app;
+    auto [obj, ec] = mgr->create_object("ghost", "ghost", app, test_factory::instance());
+    REQUIRE(ec < 0);
+    REQUIRE(calls >= 2);
+}
+
+// ---------------------------------------------------------------------------
+// Destroy callback throwing while the manager cleans up a rejected object
+// ---------------------------------------------------------------------------
+
+namespace {
+
+struct throwing_cleanup_object
+{
+    mmpf_plugin_t base;
+};
+
+void* throwing_cleanup_create(mmpf_obj_params* _params, mmint_t _stsize)
+{
+    if (!_params || _stsize < (mmint_t)sizeof(mmpf_obj_params_t))
+        return nullptr;
+
+    auto* obj = new throwing_cleanup_object();
+    obj->base.object = obj;
+
+    // Deliberately report a different app_type: the manager rejects the object
+    // after creation and runs its cleanup path, where destroy throws.
+    MemeInteger_t ec = _params->preproc(&obj->base, sizeof(throwing_cleanup_object),
+                                        (const MemeByte_t*)"wrong.type", 10);
+    if (ec) {
+        delete obj;
+        return nullptr;
+    }
+    return obj;
+}
+
+MemeInteger_t throwing_cleanup_destroy(void* _p)
+{
+    ++g_throwing_destroy_calls;
+    delete static_cast<throwing_cleanup_object*>(_p);
+    throw std::runtime_error("cleanup destroy boom");
+}
+
+struct throwing_cleanup_helper
+{
+    static void* create_func(mmpf_obj_params* _p, mmint_t _s) { return throwing_cleanup_create(_p, _s); }
+    static MemeInteger_t destroy_func(void* _p) { return throwing_cleanup_destroy(_p); }
+};
+
+MemeInteger_t throwing_cleanup_plugin_init(const mmpf_init_params* _params, mmint_t _stsize,
+                                           mmpf_exit_func_ptr* _out)
+{
+    mmpfpp::external::plugin_registrar reg(_params, _stsize);
+    auto ec = reg.init();
+    if (ec) return ec;
+    ec = reg.register_object<throwing_cleanup_helper>("tc.object",
+                                                      (const MemeByte_t*)"throw.type", 10);
+    if (ec) return ec;
+    *_out = test_exit_func;
+    return 0;
+}
+
+struct throwing_cleanup_adapter : public mmp::iplugin
+{
+    MMPF_ADAPTERCLASS_MEMBER(throwing_cleanup_adapter, throwing_cleanup_object)
+};
+
+struct throwing_cleanup_factory
+    : public mmp::object_adapter<throwing_cleanup_adapter, throwing_cleanup_object>
+{
+    memepp::string app_type() const override { return "throw.type"; }
+
+    static throwing_cleanup_factory& instance()
+    {
+        static throwing_cleanup_factory factory;
+        return factory;
+    }
+};
+
+} // namespace
+
+TEST_CASE("manager - destroy callback throwing during create cleanup is caught", "[manager][create]")
+{
+    auto mgr = mmp::manager::create();
+    std::string logs;
+    mgr->set_log_callback([&](mmpf_loglvl_e, const memepp::string_view& _sv)
+    {
+        logs.append(reinterpret_cast<const char*>(_sv.data()), _sv.size());
+        logs.push_back('\n');
+    });
+
+    REQUIRE(mgr->init_plugin("plug_tc", throwing_cleanup_plugin_init) == 0);
+
+    mmp::app_service_adapter app;
+    g_throwing_destroy_calls = 0;
+    auto [obj, ec] = mgr->create_object("tc.object", "plug_tc", app,
+                                        throwing_cleanup_factory::instance());
+    REQUIRE(ec != 0);
+    REQUIRE(obj == nullptr);
+    REQUIRE(g_throwing_destroy_calls == 1);
+    REQUIRE(logs.find("Plugin destroy callback threw") != std::string::npos);
+
+    REQUIRE(mgr->unload("plug_tc") == 0);
+}

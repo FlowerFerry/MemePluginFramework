@@ -10,6 +10,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
+#include <stdexcept>
 #include <thread>
 
 namespace {
@@ -49,6 +50,10 @@ MemeInteger_t plugin_exit()
 {
     ++g_exit_calls;
 
+    const char* throw_exit = std::getenv("MMPF_TEST_EXIT_THROW");
+    if (throw_exit && std::strcmp(throw_exit, "1") == 0)
+        throw std::runtime_error("exit boom");
+
     const char* slow_ms = std::getenv("MMPF_TEST_SLOW_EXIT_MS");
     if (slow_ms && *slow_ms) {
         int ms = std::atoi(slow_ms);
@@ -71,6 +76,12 @@ extern "C" __declspec(dllexport)
 MemeInteger_t mmpf_init(const mmpf_init_params_t* _params, mmint_t _stsize,
                         mmpf_exit_func_ptr* _out)
 {
+    // Test hook: fail the init before providing an exit function, so the
+    // manager's error cleanup runs with an empty exit_func_.
+    const char* fail_init = std::getenv("MMPF_TEST_INIT_FAIL");
+    if (fail_init && std::strcmp(fail_init, "1") == 0)
+        return -1;
+
     mmpfpp::external::plugin_registrar reg(_params, (rsize_t)_stsize);
     auto ec = reg.init();
     if (ec) return ec;
