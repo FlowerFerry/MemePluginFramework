@@ -1,1 +1,199 @@
 # MemePluginFramework
+
+A header-only C++17 plugin framework. The host creates one `manager`, loads
+plugins into it (built in or from a shared library), and receives plugin
+objects through typed C++ adapters.
+
+## Features
+
+- Plugin registration from a static initializer or from a shared library.
+- Object factories with a compile-time contract (`Factory::instance()`).
+- Pause / resume with reference counting; unloading waits until every object
+  handed to the host has been released.
+- Host callbacks for "object loaded" and "object uninstalled".
+- Cross-platform: Windows, Linux (x86, x64, ARM), Android.
+
+## Requirements
+
+- CMake 3.14 or newer.
+- A C++17 compiler (MSVC, GCC, Clang).
+- Network access on the first configure: the build downloads MemeString
+  (pinned revision) and utf-cpp. Catch2 v2.13.9 is vendored.
+
+## Build and test
+
+The library itself is header-only. The only CMake entry point in this
+repository is the unit test project:
+
+```sh
+cmake -B build -S unit_tests/unit_test -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release
+ctest --test-dir build -C Release --output-on-failure
+```
+
+On Windows with Visual Studio:
+
+```sh
+cmake -B build -S unit_tests/unit_test -A x64
+cmake --build build --config Release
+ctest --test-dir build -C Release --output-on-failure
+```
+
+## Project layout
+
+```
+include/mmpf/external/     public C / plugin-author headers
+include/mmpfpp/internal/   manager, object adapters (host side)
+include/mmpfpp/external/   plugin_registrar (plugin side)
+examples/manager/          minimal host example
+unit_tests/unit_test/      CMake entry point and tests
+```
+
+## Host quick start
+
+```cpp
+#include <mmpfpp/internal/manager.h>
+#include <mmpfpp/external/plugin_registrar.h>
+
+// 1. The manager must be shared: it relies on weak_from_this().
+auto manager = mmpfpp::internal::manager::create();
+
+// 2. Register a built-in plugin (or use load_by_path for a DLL/SO).
+manager->init_plugin("demo", demo_plugin_init);
+
+// 3. Create a plugin object through a factory.
+mmpfpp::internal::app_service_adapter services;
+auto [object, ec] = manager->create_object(
+    "demo.object", "demo", services, demo_factory::instance());
+
+// 4. Releasing the object lets the plugin be paused or unloaded.
+object.reset();
+manager->unload("demo");
+```
+
+`examples/manager/main.cpp` is a complete, runnable version of this flow.
+
+### Manager notes
+
+- `unload(id)` returns `MGEC__BUSY` while the host still holds objects. Use
+  `unload(id, timeout)` to wait, or release the objects first.
+- `try_pause(id)` / `try_pause(id, timeout)` pause one plugin;
+  `try_pause_idle()` pauses every idle plugin. A paused dynamic plugin is
+  resumed by the next `create_object`, or explicitly with `resume(id)`.
+- `manager::create()` is the only way to construct the manager. Stack
+  instances are rejected at compile time.
+- `create_object` requires a factory that exposes
+  `static Factory& instance()` returning `Factory&`.
+
+## Writing a plugin
+
+### Entry point
+
+A plugin implements `mmpf_init` exactly once:
+
+```cpp
+#include <mmpf/external/plugin.h>
+#include <mmpfpp/external/plugin_registrar.h>
+
+static MemeInteger_t demo_exit()
+{
+    // called once when the plugin is paused or unloaded
+    return 0;
+}
+
+MemeInteger_t demo_plugin_init(const mmpf_init_params* _params,
+                               mmint_t _stsize, mmpf_exit_func_ptr* _out)
+{
+    mmpfpp::external::plugin_registrar reg(_params, _stsize);
+
+    auto ec = reg.init();                    // reports build info
+    if (ec) return ec;
+
+    ec = reg.register_object<demo_helper>("demo.object",
+                                          (const MemeByte_t*)"demo.type", 9);
+    if (ec) return ec;
+
+    *_out = demo_exit;
+    return 0;
+}
+```
+
+The exported symbol is declared in `mmpf/external/plugin.h`; no extra export
+macro is required in the plugin project.
+
+### Object registration
+
+`register_object<Helper>(object_id, app_type, app_type_length)` takes a helper
+type with two static members:
+
+```cpp
+struct demo_helper
+{
+    static void* create_func(mmpf_obj_params*, mmint_t);
+    static MemeInteger_t destroy_func(void*);
+};
+```
+
+The host connects to objects through `object_adapter<Adapter, Object>`; the
+adapter's `app_type()` must match the string passed at registration.
+
+### app_type rules
+
+`app_type` is a byte string plus an explicit length:
+
+- a negative length means "NUL-terminated";
+- a length of zero, or a null pointer, is rejected at registration;
+- embedded NUL bytes are preserved and compared byte for byte.
+
+Do not pass a NUL-terminated literal without its length unless the type really
+is NUL-terminated.
+
+### Lifecycle rules
+
+- `exit` is called exactly once per teardown (unload or pause). Make it safe to
+  run after a partially initialized `mmpf_init`.
+- Throwing from `exit` is caught by the framework; the plugin is still
+  considered paused.
+- Object `destroy_func` is invoked exactly once, including when object
+  creation is rejected or the adapter throws. Do not free the object yourself.
+- Registration and object creation may be called from different threads; the
+  manager serializes them internally.
+
+## Version macros
+
+Defined in `mmpf/external/plugin.h`:
+
+| Macro | Value | Meaning |
+| --- | --- | --- |
+| `MMPF_VER_MAJOR` | `0` | major version number |
+| `MMPF_VER_MINOR` | `1` | minor version number |
+| `MMPF_VER_PATCH` | `0` | patch version number |
+| `MMPF_VER_NUMBER` | `100000` | packed `(major << 16) | (minor << 8) | patch` |
+| `MMPF_VER_STRING` | `"0.1.0"` | human-readable version |
+
+`MEGO__MAKE_VERSION_NUMBER`, `MEGO__GET_VERSION_MAJOR`,
+`MEGO__GET_VERSION_MINOR` and `MEGO__GET_VERSION_PATCH` are available for
+comparisons.
+
+## Platform support
+
+Continuous integration covers:
+
+| Platform | Toolchain | Architectures |
+| --- | --- | --- |
+| Windows | MSVC | x64, x86 |
+| Linux | GCC | x64, x86, aarch64, armv7 |
+| Android | NDK | arm64-v8a, armeabi-v7a |
+
+macOS is not part of the CI matrix. `dynamic_library` has a `dylib` branch, but
+it is not exercised here.
+
+## Dependencies
+
+- [MemeString](https://github.com/FlowerFerry/MemeString) - strings,
+  `string_view`, error codes, scope utilities, dynamic library loader. The
+  build fetches a pinned revision unless a local `deps/MemeString` working
+  copy is present.
+- [utf-cpp](https://github.com/ww898/utf-cpp) v2.2.4 - UTF conversion used by
+  the error message formatter.
+- [Catch2](https://github.com/catchorg/Catch2) v2.13.9 - tests only.
