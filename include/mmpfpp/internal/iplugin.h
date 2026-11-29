@@ -11,7 +11,7 @@ namespace internal {
 
 	inline memepp::string_view dylib_name_suffix()
 	{
-#ifdef MEGO_OS__WINDOWS__AVAILABLE
+#if MEGO_OS__WINDOWS__AVAILABLE
 		static const char suffix[] = "dll";
 #elif defined(macintosh) || defined(__APPLE__) || defined(__APPLE_CC__)
 		static const char suffix[] = "dylib";

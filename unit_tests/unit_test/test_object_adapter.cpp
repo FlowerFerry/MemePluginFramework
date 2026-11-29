@@ -1,7 +1,9 @@
 
 #include <catch2/catch.hpp>
 #include <mmpfpp/internal/object_adapter.h>
+#include <megopp/os/dynamic_library.h>
 
+#include <cstring>
 #include <functional>
 
 namespace {
@@ -73,4 +75,19 @@ TEST_CASE("object_adapter - adapter without destroy function does not crash", "[
     auto* adapted = factory.create_adapt(&src, std::function<mmpf_destroy_func_t>());
     REQUIRE(adapted != nullptr);
     factory.destroy_adapt(adapted);   // func_ empty: destructor skips call
+}
+
+TEST_CASE("iplugin - dylib name suffix matches the library", "[iplugin][platform]")
+{
+    auto ours = mmpfpp::internal::dylib_name_suffix();
+    auto& lib = mgpp::os::dynamic_library::file_name_suffix();
+
+    // Both must agree on the platform suffix: a wrong one makes the host look
+    // for "plugin.dll" on Linux and never find the module.
+    REQUIRE(ours.size() == lib.size());
+    REQUIRE(std::memcmp(ours.data(), lib.data(), ours.size()) == 0);
+
+#if MEGO_OS__WINDOWS__AVAILABLE
+    REQUIRE(ours.size() == 3);   // "dll"
+#endif
 }
