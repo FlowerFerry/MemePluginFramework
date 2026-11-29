@@ -31,7 +31,6 @@
 #include <memepp/convert/std/string.hpp>
 #include <memepp/convert/common.hpp>
 #include <memepp/hash/std_hash.hpp>
-#include <megopp/util/scope_cleanup.h>
 #include <megopp/util/template_random.h>
 
 namespace mmpfpp {
@@ -353,7 +352,6 @@ namespace internal {
 		//! manager relies on shared ownership (weak_from_this) to release the
 		//! plugin references booked by create_object().
 		static std::shared_ptr<manager> create();
-//		~manager();
 
 		inline void set_log_callback(log_callback _fn);
 		
@@ -688,7 +686,6 @@ namespace internal {
         pp->path_ = _path;
         params = pp;
 		
-		//params->path_ = _path;
 		return 0;
 	}
 	
@@ -1522,8 +1519,6 @@ namespace internal {
 					pluparam = ppit->second->copy();
 					pluparam->objects_.insert(std::make_pair(objparam->id_, objparam));
                     ppit->second = pluparam;
-					
-					//ppit->second->objects_.insert(std::make_pair(objparam->id_, objparam));
 				}
 			}
 			else {
@@ -1553,7 +1548,6 @@ namespace internal {
 			
 			objinst->cfunc_		= _params->create_func;
 			objinst->dfunc_		= _params->destroy_func;
-			//objparam->app_type_ = _params->app_type;
 
 			auto piit = plugin_insts_.find(_plugin_id);
 			if (piit != plugin_insts_.end())

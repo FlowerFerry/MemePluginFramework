@@ -39,16 +39,6 @@ namespace internal {
 
 		inline ref_counter& increment(std::unique_lock<_Mtx>& _locker)
 		{
-			// auto owns = _locker.owns_lock();
-			// auto cleanup = megopp::util::scope_cleanup__create([&]
-			// {
-			// 	if (!owns)
-			// 		_locker.unlock();
-			// });
-
-			// if (!owns)
-			// 	_locker.lock();
-
 			mgpp::util::scope_unique_locker<_Mtx> locker(_locker);
 
 			++count_;
@@ -73,21 +63,6 @@ namespace internal {
 
 		inline ref_counter& decrement(std::unique_lock<_Mtx>& _locker)
 		{
-			// auto owns = _locker.owns_lock();
-			// auto cleanup = megopp::util::scope_cleanup__create([&]
-			// {
-			// 	if (owns) {
-			// 		if (!_locker.owns_lock())
-			// 			_locker.lock();
-			// 	}
-			// 	else {
-			// 		if (_locker.owns_lock())
-			// 			_locker.unlock();
-			// 	}
-			// });
-
-			// if (!owns)
-			// 	_locker.lock();
 			mgpp::util::scope_unique_locker<_Mtx> locker(_locker);
 
 			auto count = count_--;
@@ -104,14 +79,6 @@ namespace internal {
 
         inline constexpr bool is_meet(std::unique_lock<_Mtx>& _locker) const noexcept
         {
-			// auto owns = _locker.owns_lock();
-            // auto cleanup = megopp::util::scope_cleanup__create([&]
-            // {
-            //     if (!owns)
-            //         _locker.unlock();
-            // });
-            // if (!owns)
-            //     _locker.lock();
 			mgpp::util::scope_unique_locker<_Mtx> locker(_locker);
 			
 			return count_ <= compare_value_;
