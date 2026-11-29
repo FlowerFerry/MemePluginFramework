@@ -109,6 +109,7 @@ MemeInteger_t demo_plugin_init(const mmpf_init_params* _params,
     auto ec = reg.init();                    // reports build info
     if (ec) return ec;
 
+    // demo_helper is defined under "Object registration" below.
     ec = reg.register_object<demo_helper>("demo.object",
                                           (const MemeByte_t*)"demo.type", 9);
     if (ec) return ec;
@@ -123,14 +124,51 @@ macro is required in the plugin project.
 
 ### Object registration
 
-`register_object<Helper>(object_id, app_type, app_type_length)` takes a helper
-type with two static members:
+`register_object<Helper>(object_id, app_type, app_type_length)` is a template.
+It does not take function pointers as arguments: it reads the two required
+statics from `Helper` and stores them in the `mmpf_register_params` it passes
+to the manager (`plugin_registrar.h`):
 
 ```cpp
+rp.create_func  = Helper::create_func;
+rp.destroy_func = Helper::destroy_func;
+```
+
+The helper therefore owns the plugin's real object factory:
+
+```cpp
+// The plugin's own object type. The manager requires its header at offset 0.
+struct demo_object
+{
+    mmpf_plugin_t base;
+    int           value = 42;
+};
+
 struct demo_helper
 {
-    static void* create_func(mmpf_obj_params*, mmint_t);
-    static MemeInteger_t destroy_func(void*);
+    static void* create_func(mmpf_obj_params* _params, mmint_t _stsize)
+    {
+        if (!_params || _stsize < (mmint_t)sizeof(mmpf_obj_params_t))
+            return nullptr;
+
+        auto* obj = new demo_object();
+        obj->base.object = obj;
+
+        // The manager fills the object header through the preproc callback.
+        // Pass the same app_type string that was used at registration.
+        if (_params->preproc(&obj->base, sizeof(demo_object),
+                             (const MemeByte_t*)"demo.type", 9) != 0) {
+            delete obj;
+            return nullptr;
+        }
+        return obj;
+    }
+
+    static MemeInteger_t destroy_func(void* _p)
+    {
+        delete static_cast<demo_object*>(_p);
+        return 0;
+    }
 };
 ```
 
