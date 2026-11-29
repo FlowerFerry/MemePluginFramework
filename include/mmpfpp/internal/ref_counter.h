@@ -2,6 +2,7 @@
 #ifndef MMPFPP_INTERNAL_REF_COUNTER_H_INCLUDED
 #define MMPFPP_INTERNAL_REF_COUNTER_H_INCLUDED
 
+#include <meme/string_fwd.h>
 #include <megopp/help/null_mutex.h>
 #include <megopp/util/scope_cleanup.h>
 #include <megopp/util/scope_locker.h>
@@ -49,9 +50,15 @@ namespace internal {
 		inline ref_counter& decrement(_Mtx& _mtx)
 		{
 			std::unique_lock<_Mtx> locker(_mtx);
-            auto count = count_--;
 
-			if (count > compare_value_ && count_ == compare_value_) 
+			// compare_value_ is the counter's minimum: a release beyond it
+			// means the caller released more than it acquired.
+			if (count_ <= compare_value_)
+				return *this;
+
+			--count_;
+
+			if (count_ == compare_value_) 
 			{
 				locker.unlock();
 
@@ -65,9 +72,14 @@ namespace internal {
 		{
 			mgpp::util::scope_unique_locker<_Mtx> locker(_locker);
 
-			auto count = count_--;
+			// compare_value_ is the counter's minimum: a release beyond it
+			// means the caller released more than it acquired.
+			if (count_ <= compare_value_)
+				return *this;
 
-			if (count > compare_value_ && count_ == compare_value_) 
+			--count_;
+
+			if (count_ == compare_value_) 
 			{
 				locker.unlock();
 

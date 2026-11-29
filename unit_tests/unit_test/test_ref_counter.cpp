@@ -65,8 +65,7 @@ TEST_CASE("ref_counter - decrement fires callback when crossing compare_value", 
     REQUIRE(fired == 1);
     REQUIRE(rc.count_ == 0);
 
-    // Already at compare_value: further decrement must not fire again
-    // (condition requires count > compare_value on the pre-decrement value)
+    // Already at the minimum: further decrement is a no-op
     rc.decrement(mtx);
     REQUIRE(fired == 1);
 }
@@ -82,16 +81,17 @@ TEST_CASE("ref_counter - decrement with compare_value != 0 fires at threshold", 
 
     rc.decrement(mtx);          // 3 -> 2, crosses threshold
     REQUIRE(fired == 1);
-    rc.decrement(mtx);          // 2 -> 1, pre-value not above threshold
+    rc.decrement(mtx);          // already at the minimum: no-op, no second fire
     REQUIRE(fired == 1);
+    REQUIRE(rc.count_ == 2);
 }
 
-TEST_CASE("ref_counter - no callback set, decrement at zero is safe", "[ref_counter]")
+TEST_CASE("ref_counter - decrement below the minimum is a no-op", "[ref_counter]")
 {
     std::mutex mtx;
     ref_counter<std::mutex> rc{0};
     rc.decrement(mtx);
-    REQUIRE(rc.count_ == -1);
+    REQUIRE(rc.count_ == 0);
 }
 
 TEST_CASE("ref_counter - is_meet true when count <= compare_value", "[ref_counter]")
