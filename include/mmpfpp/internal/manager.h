@@ -1008,7 +1008,7 @@ namespace internal {
 		
 		if (!pluinst) {
             locker.unlock();
-			// If it is a statically registered plug-in, it will not be executed here
+			// If it is a statically registered plugin, it will not be executed here
 
             auto ec = resume(_plugin_id);
             if (ec) {
@@ -1026,7 +1026,7 @@ namespace internal {
 		{
 			locker.unlock();
 			__log(mmpf_loglvl_warning, mm::c_format(256,
-				"The plug-in(%s) was not found",
+				"The plugin(%s) was not found",
 				_plugin_id.to_string().data()));
 			return -1;
 		}
@@ -1084,7 +1084,7 @@ namespace internal {
 		}
 		if (!object) {
 			__log(mmpf_loglvl_warning, mm::c_format(256,
-				"The plug-in(%s) object(%s) creation failed",
+				"The plugin(%s) object(%s) creation failed",
 				_plugin_id.to_string().data(), _object_id.to_string().data()));
 			return -1;
 		}

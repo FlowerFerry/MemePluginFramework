@@ -65,7 +65,7 @@ namespace external {
 		rsize_t params_struct_size_;
 	};
 
-};
-}; // namespace mmpf
+} // namespace external
+} // namespace mmpfpp
 
 #endif // !MMPFPP_PLUGINFRAMEWORK_OUTSIDE_PLUGIN_REGISTRAR_H_INCLUDED

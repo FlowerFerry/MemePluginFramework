@@ -38,12 +38,16 @@ enum mmpf_loglvl
 
 typedef struct mmpf_plugin_t
 {	
-    uint32_t __v0;		//!< Plug-in manager usage
-	uint32_t __v1;		//!< Plug-in manager usage
-	uint32_t __v2;		//!< Plug-in manager usage
-	uint32_t __v3;		//!< Plug-in manager usage
+    uint32_t __v0;		//!< Plugin manager usage
+	uint32_t __v1;		//!< Plugin manager usage
+	uint32_t __v2;		//!< Plugin manager usage
+	uint32_t __v3;		//!< Plugin manager usage
 	void * object;
 } mmpf_plugin_t;
+
+//! @brief The header every plugin object must carry at offset 0.
+//!        Named alias of mmpf_plugin_t; the layout is identical.
+typedef mmpf_plugin_t mmpf_plugin_object_header_t;
 
 typedef MemeInteger_t mmpf_obj_preproc_func_t(
     mmpf_plugin_t* _basic, mmint_t _basic_stsize, const MemeByte_t* _app_type, mmint_t _app_type_slen);
@@ -58,6 +62,11 @@ typedef struct mmpf_obj_params
 } mmpf_obj_params_t;
 
 typedef struct mmpf_manage_t* mmpf_manage_ptr;
+
+//! @brief Alias for the manager handle. "manage" and "manager" denote the
+//!        same object; new code should prefer this name.
+typedef mmpf_manage_ptr mmpf_manager_ptr;
+
 typedef struct mmpf_app_t* mmpf_app_ptr;
 
 typedef void *  mmpf_create_func_t(mmpf_obj_params *, mmint_t _stsize);
@@ -118,7 +127,7 @@ typedef struct mmpf_app_services
 
 } mmpf_app_services_t;
 
-typedef void mmpf_log_func_t(mmpf_manage_ptr, mmpf_loglvl_e, const uint8_t* _msg, mmint_t _msglen);
+typedef void mmpf_log_func_t(mmpf_manage_ptr, mmpf_loglvl_e, const MemeByte_t* _msg, mmint_t _msglen);
 typedef mmpf_log_func_t* mmpf_log_func_ptr;
 
 typedef struct mmpf_manage_services {
