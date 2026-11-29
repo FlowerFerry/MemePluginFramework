@@ -140,7 +140,7 @@ namespace internal {
 				log_fn_(_lvl, _msg);
 		}
 		catch (...) {
-			// TODO: log
+			// The log handler itself threw: there is nowhere left to report it.
 		}
 	}
 
@@ -456,6 +456,9 @@ namespace internal {
 		mmpf_obj_preproc_func_ptr plugin_fill_fn_;
 		plugin_valid_func_ptr plugin_valid_fn_;
 		log_callback log_fn_;
+		// Protects log_fn_ only. Never held while the callback runs, so a log
+		// handler may call back into the manager.
+		std::mutex log_mtx_;
 
 		mutable std::mutex mtx_;
 		plugin_params_t plugin_params_;
@@ -480,6 +483,7 @@ namespace internal {
 
 	inline void manager::set_log_callback(log_callback _fn)
 	{
+		std::lock_guard<std::mutex> lock(log_mtx_);
 		log_fn_.swap(_fn);
 	}
 
@@ -541,7 +545,7 @@ namespace internal {
 		}
 		catch (...) {
 			__log(mmpf_loglvl_error, mm::c_format(256,
-				"plugin initialization function throws an unkown exception and plugin id(%s)", _plugin_id.data()));
+				"plugin initialization function throws an unknown exception and plugin id(%s)", _plugin_id.data()));
 			return -1;
 		}
 		if (ret) {
@@ -560,6 +564,7 @@ namespace internal {
 			std::unique_lock<std::mutex> locker(mtx_);
 			auto piit = plugin_insts_.find(_plugin_id);
 			if (piit == plugin_insts_.end()) {
+                locker.unlock();
                 __log(mmpf_loglvl_error, mm::c_format(256,
                     "the plugin initialization process did not find the plugin instance and plugin id(%s)", _plugin_id.data()));
                 return -1;
@@ -568,6 +573,7 @@ namespace internal {
 
             auto ppit = plugin_params_.find(_plugin_id);
             if (ppit == plugin_params_.end()) {
+                locker.unlock();
                 __log(mmpf_loglvl_error, mm::c_format(256,
                     "the plugin initialization process did not find the plugin parameter and plugin id(%s)", _plugin_id.data()));
                 return -1;
@@ -835,25 +841,12 @@ namespace internal {
 			}
 			_locker.unlock();
 		}
-		catch (std::exception& ex) {
-			__log(mmpf_loglvl_error, mm::c_format(256,
-				"Throw an exception when executing a exit callback; desc(%s), callback name(%s)",
-				ex.what(), exit_func.target_type().name()));
-
-			if (!_locker.owns_lock())
-				_locker.lock();
-			auto gate_it = plugin_params_.find(_id);
-			if (gate_it != plugin_params_.end()) {
-				auto params_copy = gate_it->second->copy();
-				params_copy->status_ = plugin_status_t::loaded;
-				gate_it->second = params_copy;
-			}
-			_locker.unlock();
-		}
 		catch (...) {
+			// The exit callback lives in the plugin module: its exception text
+			// (what()/typeid) must not be inspected across the DLL boundary.
+			// Report the host-owned identifier only.
 			__log(mmpf_loglvl_error, mm::c_format(256,
-				"Throw an unknown exception when executing a exit callback; callback name(%s)",
-				exit_func.target_type().name()));
+				"Plugin exit callback threw an exception; plugin id(%s)", _id.data()));
 
 			if (!_locker.owns_lock())
 				_locker.lock();
@@ -1067,6 +1060,14 @@ namespace internal {
 					objinst->dfunc_(object);
 				}
 				catch (...) {
+					// Plugin-module exception: report host-owned identifiers only.
+					try {
+						__log(mmpf_loglvl_warning, mm::c_format(256,
+							"Plugin destroy callback threw an exception; plugin(%s) object(%s)",
+							_plugin_id.to_string().data(), _object_id.to_string().data()));
+					}
+					catch (...) {
+					}
 				}
 			}
 		});
@@ -1097,7 +1098,9 @@ namespace internal {
 		}
 
 		std::function<mmpf_destroy_func_t> destroy_catch_func = 
-			[dfunc = objinst->dfunc_, pluinst, w = weak_from_this()](void* _p)->integer_t
+			[dfunc = objinst->dfunc_, pluinst, w = weak_from_this(),
+			 plugin_id = _plugin_id.to_string(),
+			 object_id = _object_id.to_string()](void* _p)->integer_t
 		{
 			MEGOPP_UTIL__ON_SCOPE_CLEANUP([&] 
 			{
@@ -1110,7 +1113,16 @@ namespace internal {
 				return dfunc(_p);
 			}
 			catch (...) {
-                // TO_DO
+				// Plugin-module exception: never inspect what()/typeid here.
+				if (auto m = w.lock()) {
+					try {
+						m->__log(mmpf_loglvl_error, mm::c_format(256,
+							"Plugin destroy callback threw an exception; plugin(%s) object(%s)",
+							plugin_id.data(), object_id.data()));
+					}
+					catch (...) {
+					}
+				}
 				return -1;
 			}
 		};
@@ -1303,10 +1315,14 @@ namespace internal {
                     it.second(_id, o.first);
                 }
 				catch (std::exception& ex) {
-					
+					__log(mmpf_loglvl_warning, mm::c_format(256,
+						"Uninstall callback threw an exception; desc(%s), plugin(%s) object(%s)",
+						ex.what(), _id.data(), o.first.data()));
 				}
                 catch (...) {
-                    // TO_DO
+					__log(mmpf_loglvl_warning, mm::c_format(256,
+						"Uninstall callback threw an unknown exception; plugin(%s) object(%s)",
+						_id.data(), o.first.data()));
                 }
             }
 
@@ -1361,9 +1377,17 @@ namespace internal {
 
 	inline void manager::__log(mmpf_loglvl_e _lvl, const mm::string_view & _sv)
 	{
+		// Copy the handler under the lock and invoke the copy without it: the
+		// handler may call back into the manager.
+		log_callback fn;
+		{
+			std::lock_guard<std::mutex> lock(log_mtx_);
+			fn = log_fn_;
+		}
+
 		try {
-			if (log_fn_)
-				log_fn_(_lvl, _sv);
+			if (fn)
+				fn(_lvl, _sv);
 		}
 		catch (...) {
 		}
@@ -1554,11 +1578,16 @@ namespace internal {
 			
 		}
 		catch (std::exception & ex) {
-            // TODO
+			// Host-side bookkeeping only: what() is safe here.
+			__log(mmpf_loglvl_error, mm::c_format(256,
+				"Object registration bookkeeping failed; plugin(%s) object(%s), desc(%s)",
+				_plugin_id.to_string().data(), _object_id.to_string().data(), ex.what()));
 			return -1;
 		}
 		catch (...) {
-            // TODO
+			__log(mmpf_loglvl_error, mm::c_format(256,
+				"Object registration bookkeeping failed; plugin(%s) object(%s)",
+				_plugin_id.to_string().data(), _object_id.to_string().data()));
 			return -1;
 		}
 		return 0;

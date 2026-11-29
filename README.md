@@ -156,6 +156,11 @@ is NUL-terminated.
   considered paused.
 - Object `destroy_func` is invoked exactly once, including when object
   creation is rejected or the adapter throws. Do not free the object yourself.
+- Exceptions thrown by `mmpf_init`, the object `create_func` / `destroy_func`
+  or the `exit` callback are caught by the framework, but their text cannot be
+  inspected across the DLL boundary: the log only reports that the callback
+  threw. A plugin that wants to report details should catch its own exceptions
+  and send them through `log_func`.
 - Registration and object creation may be called from different threads; the
   manager serializes them internally.
 
