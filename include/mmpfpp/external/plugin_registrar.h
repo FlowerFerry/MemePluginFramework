@@ -14,14 +14,15 @@ namespace external {
 
 	struct plugin_registrar
 	{
-		plugin_registrar(const struct mmpf_init_params * _params, rsize_t _stsize)
+		plugin_registrar(const struct mmpf_init_params * _params, mmint_t _stsize)
 			: params_(_params), params_struct_size_(_stsize)
 		{
 		}
 
 		inline MemeInteger_t init()
 		{
-			if (!params_ || sizeof(mmpf_init_params) > params_struct_size_)
+			if (!params_ || params_struct_size_ <= 0 ||
+				static_cast<mmint_t>(sizeof(mmpf_init_params)) > params_struct_size_)
 				return (MGEC__INVAL);
 
 			mmpf_build_info_t info;
@@ -62,7 +63,7 @@ namespace external {
 
 	private:
 		const struct mmpf_init_params * params_;
-		rsize_t params_struct_size_;
+		mmint_t params_struct_size_;
 	};
 
 } // namespace external

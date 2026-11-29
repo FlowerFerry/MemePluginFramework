@@ -433,11 +433,11 @@ namespace internal {
 			const mm::string_view& _plugin_id, const mm::string_view& _service_name, void * _service_params
 		);
 		inline integer_t __provide_register_plugin_info(
-			const mm::string_view& _plugin_id, const mmpf_build_info_t *, rsize_t _struct_size
+			const mm::string_view& _plugin_id, const mmpf_build_info_t *, mmint_t _struct_size
 		);
 		inline integer_t __provide_register_object(
 			const mm::string_view& _plugin_id, const mm::string_view& _object_id,
-			const mmpf_register_params * _params, rsize_t _struct_size
+			const mmpf_register_params * _params, mmint_t _struct_size
 		);
 
 		inline static void __provide_log_callback(
@@ -1438,11 +1438,11 @@ namespace internal {
 	}
 
 	inline manager::integer_t manager::__provide_register_plugin_info(
-		const mm::string_view & _plugin_id, const mmpf_build_info_t* _info, rsize_t _struct_size)
+		const mm::string_view & _plugin_id, const mmpf_build_info_t* _info, mmint_t _struct_size)
 	{
 		if (_plugin_id.empty() || !_info)
 			return (MGEC__INVAL);
-		if (sizeof(mmpf_build_info_t) > _struct_size)
+		if (_struct_size <= 0 || static_cast<mmint_t>(sizeof(mmpf_build_info_t)) > _struct_size)
 			return (MGEC__INVAL);
 
         mmpf_version_t version = MMPF_VER_NUMBER;
@@ -1473,12 +1473,13 @@ namespace internal {
 	
 	inline manager::integer_t manager::__provide_register_object(
 		const mm::string_view & _plugin_id, const mm::string_view & _object_id, 
-		const mmpf_register_params_t * _params, rsize_t _struct_size
+		const mmpf_register_params_t * _params, mmint_t _struct_size
 	)
 	{
 		if (_plugin_id.empty() || _object_id.empty())
 			return (MGEC__INVAL);
-		if (!_params || sizeof(mmpf_register_params_t) > _struct_size)
+		if (!_params || _struct_size <= 0 ||
+			static_cast<mmint_t>(sizeof(mmpf_register_params_t)) > _struct_size)
 			return (MGEC__INVAL);
 		if (!_params->app_type || _params->app_type_slen == 0)
 		{

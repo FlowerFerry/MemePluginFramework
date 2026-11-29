@@ -77,6 +77,14 @@ TEST_CASE("plugin_registrar - init with too-small struct size returns MGEC__INVA
     REQUIRE(reg.init() == MGEC__INVAL);
 }
 
+TEST_CASE("plugin_registrar - init with a negative struct size returns MGEC__INVAL", "[registrar]")
+{
+    mmpf_init_params_t p{};
+    make_params(p);
+    mmpfpp::external::plugin_registrar reg(&p, (mmint_t)-1);
+    REQUIRE(reg.init() == MGEC__INVAL);
+}
+
 TEST_CASE("plugin_registrar - init without register_plugin_info returns MGEC__CANCELED", "[registrar]")
 {
     mmpf_init_params_t p{};
