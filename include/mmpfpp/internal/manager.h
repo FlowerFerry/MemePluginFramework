@@ -6,10 +6,8 @@
 #include "object_adapter.h"
 #include "ref_counter.h"
 
-#include <errno.h>
 #include <cstring>
 
-#include <map>
 #include <tuple>
 #include <mutex>
 #include <chrono>

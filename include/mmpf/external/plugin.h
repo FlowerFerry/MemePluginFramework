@@ -4,6 +4,7 @@
 
 #include "mmpf/common.h"
 #include "meme/string_fwd.h"
+#include "mego/predef/helper_macros.h"
 
 #include <stdint.h>
 
@@ -69,7 +70,7 @@ typedef mmpf_manage_ptr mmpf_manager_ptr;
 
 typedef struct mmpf_app_t* mmpf_app_ptr;
 
-typedef void *  mmpf_create_func_t(mmpf_obj_params *, mmint_t _stsize);
+typedef void *  mmpf_create_func_t(struct mmpf_obj_params *, mmint_t _stsize);
 typedef mmpf_create_func_t * mmpf_create_func_ptr;
 
 typedef MemeInteger_t mmpf_destroy_func_t(void *);
@@ -144,7 +145,7 @@ typedef struct mmpf_init_params
 {
 	mmpf_register_obj_func_ptr register_object;		    //!< Register object callback provided by the manager
 	mmpf_register_info_func_ptr register_plugin_info;	//!< Register plugin information callback provided by the manager
-	const mmpf_manage_services * manage_services;		//!< Manager provides its own information
+	const struct mmpf_manage_services * manage_services;		//!< Manager provides its own information
 } mmpf_init_params_t;
 
 //! @brief Invoked once for every unload or pause event.
@@ -173,7 +174,7 @@ typedef mmpf_init_func_t * mmpf_init_func_ptr;
 //! The function of the same name must be implemented by the plugin. 
 //! The manager will look for the function with the same name when loading the dynamic library.
 MMPF_PLUGIN_API
-MemeInteger_t mmpf_init(const mmpf_init_params * _params, mmint_t _stsize, mmpf_exit_func_ptr * _func);
+MemeInteger_t mmpf_init(const struct mmpf_init_params * _params, mmint_t _stsize, mmpf_exit_func_ptr * _func);
 
 MMPF_EXTERN_C_SCOPE_ENDED
 
