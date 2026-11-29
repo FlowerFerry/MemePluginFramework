@@ -10,10 +10,7 @@ TEST_CASE("plugin.h - version macros are consistent", "[version]")
     REQUIRE(MMPF_VER_MINOR == 1);
     REQUIRE(MMPF_VER_PATCH == 0);
 
-    // NOTE: MEGO__STRINGIZE stringifies the parenthesized macro literally,
-    // so MMPF_VER_STRING currently expands to "(0).(1).(0)", not "0.1.0".
-    // Asserting actual behavior; fix the macro upstream if "0.1.0" is wanted.
-    REQUIRE(std::string(MMPF_VER_STRING) == "(0).(1).(0)");
+    REQUIRE(std::string(MMPF_VER_STRING) == "0.1.0");
 
     REQUIRE(MEGO__GET_VERSION_MAJOR(MMPF_VER_NUMBER) == MMPF_VER_MAJOR);
     REQUIRE(MEGO__GET_VERSION_MINOR(MMPF_VER_NUMBER) == MMPF_VER_MINOR);
