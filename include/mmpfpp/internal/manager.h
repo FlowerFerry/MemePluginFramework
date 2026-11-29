@@ -413,6 +413,15 @@ namespace internal {
 
 		inline errno_t __remove_plugin(const mm::string_view& _plugin_id);
 
+		//! @brief Tear down one instance: run its exit callback, drop its
+		//!        objects and the instance itself, then re-open the create gate.
+		//! @pre _locker owns mtx_; _inst is the entry stored in plugin_insts_
+		//!      under _id.
+		//! @return true when the instance was idle and has been torn down. The
+		//!         lock is never held when this function returns.
+		inline bool __teardown_instance(std::unique_lock<std::mutex>& _locker,
+			const mm::string_view& _id, const __plugin_instance_ptr& _inst);
+
         object_param_ptr __find_object_param_sync(
 			const plugin_id_view_t& _plugin_id, const object_id_view_t& _object_id);
         __object_instance_ptr __find_object_instance_sync(
@@ -777,6 +786,93 @@ namespace internal {
         return 0;
 	}
 	
+	inline bool manager::__teardown_instance(std::unique_lock<std::mutex>& _locker,
+		const mm::string_view& _id, const __plugin_instance_ptr& _inst)
+	{
+		// The idle decision, the create gate and the exit callback hand-off all
+		// happen under the same lock acquisition: create_object_ptr checks the
+		// status and increments the ref count under this mutex.
+		const bool idle = _inst->ref_counter_.is_meet(_locker);
+		if (idle) {
+			auto ppit = plugin_params_.find(_id);
+			if (ppit != plugin_params_.end()) {
+				auto params_copy = ppit->second->copy();
+				params_copy->status_ = plugin_status_t::unloading;
+				ppit->second = params_copy;
+			}
+		}
+
+		// Move the exit function out first: the instance destructor must not
+		// invoke it a second time when the last reference goes away.
+		std::function<mmpf_exit_func_t> exit_func;
+		if (idle)
+			exit_func = std::move(_inst->exit_func_);
+
+		_locker.unlock();
+
+		if (!idle)
+			return false;
+
+		try {
+			auto ret = exit_func ? exit_func() : 0;
+			if (ret) {
+				__log(mmpf_loglvl_error, mm::c_format(256,
+					"Plugin exit failed; plugin id(%s)", _id.data()));
+			}
+
+			_locker.lock();
+			for (auto& o : _inst->objects_) {
+				auto oiit = object_insts_.find(o.first);
+				if (oiit != object_insts_.end()) {
+					if (oiit->second == o.second)
+						object_insts_.erase(oiit);
+				}
+			}
+			plugin_insts_.erase(_id);
+
+			// Re-open the gate: with no instance left, create_object_ptr
+			// resumes the plugin on demand.
+			auto gate_it = plugin_params_.find(_id);
+			if (gate_it != plugin_params_.end()) {
+				auto params_copy = gate_it->second->copy();
+				params_copy->status_ = plugin_status_t::loaded;
+				gate_it->second = params_copy;
+			}
+			_locker.unlock();
+		}
+		catch (std::exception& ex) {
+			__log(mmpf_loglvl_error, mm::c_format(256,
+				"Throw an exception when executing a exit callback; desc(%s), callback name(%s)",
+				ex.what(), exit_func.target_type().name()));
+
+			if (!_locker.owns_lock())
+				_locker.lock();
+			auto gate_it = plugin_params_.find(_id);
+			if (gate_it != plugin_params_.end()) {
+				auto params_copy = gate_it->second->copy();
+				params_copy->status_ = plugin_status_t::loaded;
+				gate_it->second = params_copy;
+			}
+			_locker.unlock();
+		}
+		catch (...) {
+			__log(mmpf_loglvl_error, mm::c_format(256,
+				"Throw an unknown exception when executing a exit callback; callback name(%s)",
+				exit_func.target_type().name()));
+
+			if (!_locker.owns_lock())
+				_locker.lock();
+			auto gate_it = plugin_params_.find(_id);
+			if (gate_it != plugin_params_.end()) {
+				auto params_copy = gate_it->second->copy();
+				params_copy->status_ = plugin_status_t::loaded;
+				gate_it->second = params_copy;
+			}
+			_locker.unlock();
+		}
+		return true;
+	}
+
 	inline manager::errno_t manager::try_pause_idle()
 	{
         std::unique_lock<std::mutex> locker(mtx_);
@@ -802,83 +898,7 @@ namespace internal {
 				continue;
 			}
 
-			const bool idle = it.second->ref_counter_.is_meet(locker);
-			if (idle) {
-				auto ppit = plugin_params_.find(it.first);
-				if (ppit != plugin_params_.end()) {
-					auto params_copy = ppit->second->copy();
-					params_copy->status_ = plugin_status_t::unloading;
-					ppit->second = params_copy;
-				}
-			}
-
-			std::function<mmpf_exit_func_t> exit_func;
-			if (idle)
-				exit_func = std::move(it.second->exit_func_);
-
-			locker.unlock();
-
-			if (!idle)
-				continue;
-
-			try {
-				auto ret = exit_func ? exit_func() : 0;
-				if (ret) {
-					__log(mmpf_loglvl_error, mm::c_format(256,
-						"Plugin exit failed; plugin id(%s)", it.first.data()));
-				}
-				locker.lock();
-				for (auto& o : it.second->objects_) {
-					auto oiit = object_insts_.find(o.first);
-					if (oiit != object_insts_.end())
-					{
-						if (oiit->second == o.second)
-							object_insts_.erase(oiit);
-					}
-				}
-				plugin_insts_.erase(it.first);
-
-				// Re-open the gate: with no instance left, create_object_ptr
-				// resumes the plugin on demand.
-				auto gate_it = plugin_params_.find(it.first);
-				if (gate_it != plugin_params_.end()) {
-					auto params_copy = gate_it->second->copy();
-					params_copy->status_ = plugin_status_t::loaded;
-					gate_it->second = params_copy;
-				}
-
-				locker.unlock();
-			}
-			catch (std::exception& ex) {
-				__log(mmpf_loglvl_error, mm::c_format(256,
-					"Throw an exception when executing a exit callback; desc(%s), callback name(%s)",
-					ex.what(), exit_func.target_type().name()));
-
-				if (!locker.owns_lock())
-					locker.lock();
-				auto gate_it = plugin_params_.find(it.first);
-				if (gate_it != plugin_params_.end()) {
-					auto params_copy = gate_it->second->copy();
-					params_copy->status_ = plugin_status_t::loaded;
-					gate_it->second = params_copy;
-				}
-				locker.unlock();
-			}
-			catch (...) {
-				__log(mmpf_loglvl_error, mm::c_format(256,
-					"Throw an unknown exception when executing a exit callback; callback name(%s)",
-					exit_func.target_type().name()));
-
-				if (!locker.owns_lock())
-					locker.lock();
-				auto gate_it = plugin_params_.find(it.first);
-				if (gate_it != plugin_params_.end()) {
-					auto params_copy = gate_it->second->copy();
-					params_copy->status_ = plugin_status_t::loaded;
-					gate_it->second = params_copy;
-				}
-				locker.unlock();
-			}
+			__teardown_instance(locker, it.first, it.second);
         }
 		return 0;
 	}
@@ -896,88 +916,9 @@ namespace internal {
             return 0;
         }
 		
-        if (pi->ref_counter_.is_meet(locker))
-        {
-            // Close the create gate while the exit callback runs. It is opened
-            // again once the instance is gone, so a later create resumes the
-            // plugin on demand.
-            {
-                auto ppit = plugin_params_.find(_id);
-                if (ppit != plugin_params_.end())
-                {
-                    auto params_copy = ppit->second->copy();
-                    params_copy->status_ = plugin_status_t::unloading;
-                    ppit->second = params_copy;
-                }
-            }
-
-			// Move the exit function out first: the instance destructor must
-			// not invoke it a second time when the last reference goes away.
-			auto exit_func = std::move(pi->exit_func_);
-			locker.unlock();
-            try {
-                auto ret = exit_func ? exit_func() : 0;
-                if (ret) {
-                    __log(mmpf_loglvl_error, mm::c_format(256,
-                        "Plugin exit failed; plugin id(%s)", _id.data()));
-                }
-				
-                locker.lock();
-                for (auto& o : pi->objects_) {
-                    auto oiit = object_insts_.find(o.first);
-                    if (oiit != object_insts_.end()) 
-					{
-                        if (oiit->second == o.second)
-                            object_insts_.erase(oiit);
-                    }
-                }
-                plugin_insts_.erase(_id);
-
-                // Re-open the gate: with no instance left, create_object_ptr
-                // resumes the plugin on demand.
-                auto gate_it = plugin_params_.find(_id);
-                if (gate_it != plugin_params_.end())
-                {
-                    auto params_copy = gate_it->second->copy();
-                    params_copy->status_ = plugin_status_t::loaded;
-                    gate_it->second = params_copy;
-                }
-            }
-            catch (std::exception& ex) {
-                __log(mmpf_loglvl_error, mm::c_format(256,
-                    "Throw an exception when executing a exit callback; desc(%s), callback name(%s)",
-                    ex.what(), exit_func.target_type().name()));
-
-                if (!locker.owns_lock())
-                    locker.lock();
-                auto gate_it = plugin_params_.find(_id);
-                if (gate_it != plugin_params_.end())
-                {
-                    auto params_copy = gate_it->second->copy();
-                    params_copy->status_ = plugin_status_t::loaded;
-                    gate_it->second = params_copy;
-                }
-            }
-            catch (...) {
-                __log(mmpf_loglvl_error, mm::c_format(256,
-                    "Throw an unknown exception when executing a exit callback; callback name(%s)",
-                    exit_func.target_type().name()));
-
-                if (!locker.owns_lock())
-                    locker.lock();
-                auto gate_it = plugin_params_.find(_id);
-                if (gate_it != plugin_params_.end())
-                {
-                    auto params_copy = gate_it->second->copy();
-                    params_copy->status_ = plugin_status_t::loaded;
-                    gate_it->second = params_copy;
-                }
-            }
-			return 0;
-        }
-		else {
-            return (MGEC__BUSY);
-		}
+		if (!__teardown_instance(locker, pi->id_, pi))
+			return (MGEC__BUSY);
+		return 0;
 	}
 
 	inline manager::errno_t manager::try_pause(plugin_id_view_t _id, std::chrono::milliseconds _timeout)
