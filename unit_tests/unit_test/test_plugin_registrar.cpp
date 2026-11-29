@@ -95,6 +95,7 @@ TEST_CASE("plugin_registrar - init success forwards build info", "[registrar]")
 
     REQUIRE(reg.init() == 0);
     REQUIRE(g_cap.info_calls == 1);
+    REQUIRE(g_cap.info.res1 == 0);          // reserved field is zero-initialized
     REQUIRE(g_cap.info.version == MMPF_VER_NUMBER);
     REQUIRE(g_cap.info.ifacelang == mmpf_ifacelang_C);
     REQUIRE(g_cap.info.build_date_slen == (mmint_t)(sizeof(__DATE__) - 1));

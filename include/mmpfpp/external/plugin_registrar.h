@@ -7,6 +7,8 @@
 #include <mego/err/ec.h>
 #include <mego/util/std/stddef.h>
 
+#include <cstring>
+
 namespace mmpfpp {
 namespace external {
 
@@ -23,6 +25,7 @@ namespace external {
 				return (MGEC__INVAL);
 
 			mmpf_build_info_t info;
+			std::memset(&info, 0, sizeof(info));
 			info.ifacelang = mmpf_ifacelang_C;
 			info.build_time = reinterpret_cast<const uint8_t*>(__TIME__);
 			info.build_time_slen = sizeof(__TIME__)-1;
