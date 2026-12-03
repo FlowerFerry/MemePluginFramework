@@ -42,9 +42,9 @@ ctest --test-dir build -C Release --output-on-failure
 ## Project layout
 
 ```
-include/mmpf/external/     public C / plugin-author headers
-include/mmpfpp/internal/   manager, object adapters (host side)
-include/mmpfpp/external/   plugin_registrar (plugin side)
+include/mgpf/external/     public C / plugin-author headers
+include/mgpfpp/internal/   manager, object adapters (host side)
+include/mgpfpp/external/   plugin_registrar (plugin side)
 examples/manager/          minimal host example
 unit_tests/unit_test/      CMake entry point and tests
 ```
@@ -52,17 +52,17 @@ unit_tests/unit_test/      CMake entry point and tests
 ## Host quick start
 
 ```cpp
-#include <mmpfpp/internal/manager.h>
-#include <mmpfpp/external/plugin_registrar.h>
+#include <mgpfpp/internal/manager.h>
+#include <mgpfpp/external/plugin_registrar.h>
 
 // 1. The manager must be shared: it relies on weak_from_this().
-auto manager = mmpfpp::internal::manager::create();
+auto manager = mgpfpp::internal::manager::create();
 
 // 2. Register a built-in plugin (or use load_by_path for a DLL/SO).
 manager->init_plugin("demo", demo_plugin_init);
 
 // 3. Create a plugin object through a factory.
-mmpfpp::internal::app_service_adapter services;
+mgpfpp::internal::app_service_adapter services;
 auto [object, ec] = manager->create_object(
     "demo.object", "demo", services, demo_factory::instance());
 
@@ -89,11 +89,11 @@ manager->unload("demo");
 
 ### Entry point
 
-A plugin implements `mmpf_init` exactly once:
+A plugin implements `mgpf_init` exactly once:
 
 ```cpp
-#include <mmpf/external/plugin.h>
-#include <mmpfpp/external/plugin_registrar.h>
+#include <mgpf/external/plugin.h>
+#include <mgpfpp/external/plugin_registrar.h>
 
 static MemeInteger_t demo_exit()
 {
@@ -101,10 +101,10 @@ static MemeInteger_t demo_exit()
     return 0;
 }
 
-MemeInteger_t demo_plugin_init(const mmpf_init_params* _params,
-                               mmint_t _stsize, mmpf_exit_func_ptr* _out)
+MemeInteger_t demo_plugin_init(const mgpf_init_params* _params,
+                               mmint_t _stsize, mgpf_exit_func_ptr* _out)
 {
-    mmpfpp::external::plugin_registrar reg(_params, _stsize);
+    mgpfpp::external::plugin_registrar reg(_params, _stsize);
 
     auto ec = reg.init();                    // reports build info
     if (ec) return ec;
@@ -119,14 +119,14 @@ MemeInteger_t demo_plugin_init(const mmpf_init_params* _params,
 }
 ```
 
-The exported symbol is declared in `mmpf/external/plugin.h`; no extra export
+The exported symbol is declared in `mgpf/external/plugin.h`; no extra export
 macro is required in the plugin project.
 
 ### Object registration
 
 `register_object<Helper>(object_id, app_type, app_type_length)` is a template.
 It does not take function pointers as arguments: it reads the two required
-statics from `Helper` and stores them in the `mmpf_register_params` it passes
+statics from `Helper` and stores them in the `mgpf_register_params` it passes
 to the manager (`plugin_registrar.h`):
 
 ```cpp
@@ -140,15 +140,15 @@ The helper therefore owns the plugin's real object factory:
 // The plugin's own object type. The manager requires its header at offset 0.
 struct demo_object
 {
-    mmpf_plugin_t base;
+    mgpf_plugin_t base;
     int           value = 42;
 };
 
 struct demo_helper
 {
-    static void* create_func(mmpf_obj_params* _params, mmint_t _stsize)
+    static void* create_func(mgpf_obj_params* _params, mmint_t _stsize)
     {
-        if (!_params || _stsize < (mmint_t)sizeof(mmpf_obj_params_t))
+        if (!_params || _stsize < (mmint_t)sizeof(mgpf_obj_params_t))
             return nullptr;
 
         auto* obj = new demo_object();
@@ -189,12 +189,12 @@ is NUL-terminated.
 ### Lifecycle rules
 
 - `exit` is called exactly once per teardown (unload or pause). Make it safe to
-  run after a partially initialized `mmpf_init`.
+  run after a partially initialized `mgpf_init`.
 - Throwing from `exit` is caught by the framework; the plugin is still
   considered paused.
 - Object `destroy_func` is invoked exactly once, including when object
   creation is rejected or the adapter throws. Do not free the object yourself.
-- Exceptions thrown by `mmpf_init`, the object `create_func` / `destroy_func`
+- Exceptions thrown by `mgpf_init`, the object `create_func` / `destroy_func`
   or the `exit` callback are caught by the framework, but their text cannot be
   inspected across the DLL boundary: the log only reports that the callback
   threw. A plugin that wants to report details should catch its own exceptions
@@ -204,15 +204,15 @@ is NUL-terminated.
 
 ## Version macros
 
-Defined in `mmpf/external/plugin.h`:
+Defined in `mgpf/external/plugin.h`:
 
 | Macro | Value | Meaning |
 | --- | --- | --- |
-| `MMPF_VER_MAJOR` | `0` | major version number |
-| `MMPF_VER_MINOR` | `1` | minor version number |
-| `MMPF_VER_PATCH` | `0` | patch version number |
-| `MMPF_VER_NUMBER` | `100000` | packed `(major << 16) | (minor << 8) | patch` |
-| `MMPF_VER_STRING` | `"0.1.0"` | human-readable version |
+| `MGPF_VER_MAJOR` | `0` | major version number |
+| `MGPF_VER_MINOR` | `1` | minor version number |
+| `MGPF_VER_PATCH` | `0` | patch version number |
+| `MGPF_VER_NUMBER` | `100000` | packed `(major << 16) | (minor << 8) | patch` |
+| `MGPF_VER_STRING` | `"0.1.0"` | human-readable version |
 
 `MEGO__MAKE_VERSION_NUMBER`, `MEGO__GET_VERSION_MAJOR`,
 `MEGO__GET_VERSION_MINOR` and `MEGO__GET_VERSION_PATCH` are available for

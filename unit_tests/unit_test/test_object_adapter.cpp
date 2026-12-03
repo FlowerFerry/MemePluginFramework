@@ -1,6 +1,6 @@
 
 #include <catch2/catch.hpp>
-#include <mmpfpp/internal/object_adapter.h>
+#include <mgpfpp/internal/object_adapter.h>
 #include <megopp/os/dynamic_library.h>
 
 #include <cstring>
@@ -13,12 +13,12 @@ struct dummy_src
     int value = 42;
 };
 
-struct dummy_adapter : public mmpfpp::internal::iplugin
+struct dummy_adapter : public mgpfpp::internal::iplugin
 {
-    MMPF_ADAPTERCLASS_MEMBER(dummy_adapter, dummy_src)
+    MGPF_ADAPTERCLASS_MEMBER(dummy_adapter, dummy_src)
 };
 
-struct dummy_factory : public mmpfpp::internal::object_adapter<dummy_adapter, dummy_src>
+struct dummy_factory : public mgpfpp::internal::object_adapter<dummy_adapter, dummy_src>
 {
     virtual memepp::string app_type() const override { return "dummy.type"; }
 
@@ -72,14 +72,14 @@ TEST_CASE("object_adapter - adapter without destroy function does not crash", "[
     dummy_factory factory;
     dummy_src src;
 
-    auto* adapted = factory.create_adapt(&src, std::function<mmpf_destroy_func_t>());
+    auto* adapted = factory.create_adapt(&src, std::function<mgpf_destroy_func_t>());
     REQUIRE(adapted != nullptr);
     factory.destroy_adapt(adapted);   // func_ empty: destructor skips call
 }
 
 TEST_CASE("iplugin - dylib name suffix matches the library", "[iplugin][platform]")
 {
-    auto ours = mmpfpp::internal::dylib_name_suffix();
+    auto ours = mgpfpp::internal::dylib_name_suffix();
     auto& lib = mgpp::os::dynamic_library::file_name_suffix();
 
     // Both must agree on the platform suffix: a wrong one makes the host look

@@ -1,11 +1,11 @@
 
 #include <catch2/catch.hpp>
 #include <meme/string_fwd.h>   // ref_counter.h uses MemeInteger_t without including it
-#include <mmpfpp/internal/ref_counter.h>
+#include <mgpfpp/internal/ref_counter.h>
 
 #include <mutex>
 
-using mmpfpp::internal::ref_counter;
+using mgpfpp::internal::ref_counter;
 
 TEST_CASE("ref_counter - default construction count=0 compare=0", "[ref_counter]")
 {

@@ -1,6 +1,6 @@
 
-#ifndef MMPFPP_INTERNAL_REF_COUNTER_H_INCLUDED
-#define MMPFPP_INTERNAL_REF_COUNTER_H_INCLUDED
+#ifndef MGPFPP_INTERNAL_REF_COUNTER_H_INCLUDED
+#define MGPFPP_INTERNAL_REF_COUNTER_H_INCLUDED
 
 #include <meme/string_fwd.h>
 #include <megopp/help/null_mutex.h>
@@ -11,7 +11,7 @@
 #include <functional>
 #include <mutex>
 
-namespace mmpfpp {
+namespace mgpfpp {
 namespace internal {
 
 	template<typename _Mtx = megopp::help::null_mutex>
@@ -102,6 +102,6 @@ namespace internal {
 	};
 
 };
-}; // namespace mmpfpp
+}; // namespace mgpfpp
 
-#endif // !MMPFPP_INTERNAL_REF_COUNTER_H_INCLUDED
+#endif // !MGPFPP_INTERNAL_REF_COUNTER_H_INCLUDED

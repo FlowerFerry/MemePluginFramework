@@ -1,7 +1,7 @@
 
 #include <catch2/catch.hpp>
-#include <mmpfpp/internal/manager.h>
-#include <mmpfpp/external/plugin_registrar.h>
+#include <mgpfpp/internal/manager.h>
+#include <mgpfpp/external/plugin_registrar.h>
 
 #include <algorithm>
 #include <chrono>
@@ -12,7 +12,7 @@
 #include <type_traits>
 #include <vector>
 
-namespace mmp = mmpfpp::internal;
+namespace mmp = mgpfpp::internal;
 namespace mmx = memepp;
 
 namespace {
@@ -23,13 +23,13 @@ namespace {
 
 struct test_object_header
 {
-    mmpf_plugin_t base;
+    mgpf_plugin_t base;
     int           payload = 7;
 };
 
-void* test_create_func(mmpf_obj_params* _params, mmint_t _stsize)
+void* test_create_func(mgpf_obj_params* _params, mmint_t _stsize)
 {
-    if (_stsize < (mmint_t)sizeof(mmpf_obj_params_t))
+    if (_stsize < (mmint_t)sizeof(mgpf_obj_params_t))
         return nullptr;
 
     auto* obj = new test_object_header();
@@ -61,13 +61,13 @@ MemeInteger_t test_exit_func()
 
 struct test_helper
 {
-    static void* create_func(mmpf_obj_params* _p, mmint_t _s) { return test_create_func(_p, _s); }
+    static void* create_func(mgpf_obj_params* _p, mmint_t _s) { return test_create_func(_p, _s); }
     static MemeInteger_t destroy_func(void* _p) { return test_destroy_func(_p); }
 };
 
-MemeInteger_t good_plugin_init(const mmpf_init_params* _params, mmint_t _stsize, mmpf_exit_func_ptr* _out)
+MemeInteger_t good_plugin_init(const mgpf_init_params* _params, mmint_t _stsize, mgpf_exit_func_ptr* _out)
 {
-    mmpfpp::external::plugin_registrar reg(_params, _stsize);
+    mgpfpp::external::plugin_registrar reg(_params, _stsize);
     auto ec = reg.init();
     if (ec) return ec;
     ec = reg.register_object<test_helper>("test.object", (const MemeByte_t*)"test.type", 9);
@@ -76,10 +76,10 @@ MemeInteger_t good_plugin_init(const mmpf_init_params* _params, mmint_t _stsize,
     return 0;
 }
 
-MemeInteger_t two_type_plugin_init(const mmpf_init_params* _params, mmint_t _stsize,
-                                   mmpf_exit_func_ptr* _out)
+MemeInteger_t two_type_plugin_init(const mgpf_init_params* _params, mmint_t _stsize,
+                                   mgpf_exit_func_ptr* _out)
 {
-    mmpfpp::external::plugin_registrar reg(_params, _stsize);
+    mgpfpp::external::plugin_registrar reg(_params, _stsize);
     auto ec = reg.init();
     if (ec) return ec;
     ec = reg.register_object<test_helper>("obj.a", (const MemeByte_t*)"type.a", 6);
@@ -90,14 +90,14 @@ MemeInteger_t two_type_plugin_init(const mmpf_init_params* _params, mmint_t _sts
     return 0;
 }
 
-MemeInteger_t failing_plugin_init(const mmpf_init_params*, mmint_t, mmpf_exit_func_ptr*)
+MemeInteger_t failing_plugin_init(const mgpf_init_params*, mmint_t, mgpf_exit_func_ptr*)
 {
     return -123;
 }
 
-MemeInteger_t no_exit_plugin_init(const mmpf_init_params* _params, mmint_t _stsize, mmpf_exit_func_ptr* _out)
+MemeInteger_t no_exit_plugin_init(const mgpf_init_params* _params, mmint_t _stsize, mgpf_exit_func_ptr* _out)
 {
-    mmpfpp::external::plugin_registrar reg(_params, _stsize);
+    mgpfpp::external::plugin_registrar reg(_params, _stsize);
     auto ec = reg.init();
     if (ec) return ec;
     ec = reg.register_object<test_helper>("test.object", (const MemeByte_t*)"test.type", 9);
@@ -106,26 +106,26 @@ MemeInteger_t no_exit_plugin_init(const mmpf_init_params* _params, mmint_t _stsi
     return 0;
 }
 
-MemeInteger_t empty_plugin_init(const mmpf_init_params* _params, mmint_t _stsize, mmpf_exit_func_ptr* _out)
+MemeInteger_t empty_plugin_init(const mgpf_init_params* _params, mmint_t _stsize, mgpf_exit_func_ptr* _out)
 {
-    mmpfpp::external::plugin_registrar reg(_params, _stsize);
+    mgpfpp::external::plugin_registrar reg(_params, _stsize);
     auto ec = reg.init();
     if (ec) return ec;
     *_out = test_exit_func;
     return 0;   // registers no object
 }
 
-MemeInteger_t throwing_plugin_init(const mmpf_init_params*, mmint_t, mmpf_exit_func_ptr*)
+MemeInteger_t throwing_plugin_init(const mgpf_init_params*, mmint_t, mgpf_exit_func_ptr*)
 {
     throw std::runtime_error("boom");
 }
 
-MemeInteger_t bad_version_plugin_init(const mmpf_init_params* _params, mmint_t _stsize, mmpf_exit_func_ptr* _out)
+MemeInteger_t bad_version_plugin_init(const mgpf_init_params* _params, mmint_t _stsize, mgpf_exit_func_ptr* _out)
 {
     // report a framework version with a higher minor than the manager supports
-    mmpf_build_info_t info{};
-    info.ifacelang = mmpf_ifacelang_C;
-    info.version = MEGO__MAKE_VERSION_NUMBER(MMPF_VER_MAJOR, MMPF_VER_MINOR + 1, 0);
+    mgpf_build_info_t info{};
+    info.ifacelang = mgpf_ifacelang_C;
+    info.version = MEGO__MAKE_VERSION_NUMBER(MGPF_VER_MAJOR, MGPF_VER_MINOR + 1, 0);
     info.build_date = (const MemeByte_t*)__DATE__;
     info.build_date_slen = sizeof(__DATE__) - 1;
     info.build_time = (const MemeByte_t*)__TIME__;
@@ -143,7 +143,7 @@ MemeInteger_t bad_version_plugin_init(const mmpf_init_params* _params, mmint_t _
 
 struct test_adapter : public mmp::iplugin
 {
-    MMPF_ADAPTERCLASS_MEMBER(test_adapter, test_object_header)
+    MGPF_ADAPTERCLASS_MEMBER(test_adapter, test_object_header)
 };
 
 struct test_factory : public mmp::object_adapter<test_adapter, test_object_header>
@@ -170,11 +170,11 @@ struct wrong_type_factory : public mmp::object_adapter<test_adapter, test_object
 
 // A single plugin registering two objects. Distinct ids per plugin keep the
 // global object bookkeeping of the two plugins apart.
-MemeInteger_t two_objects_init_impl(const mmpf_init_params* _params, mmint_t _stsize,
-                                    mmpf_exit_func_ptr* _out,
+MemeInteger_t two_objects_init_impl(const mgpf_init_params* _params, mmint_t _stsize,
+                                    mgpf_exit_func_ptr* _out,
                                     const char* _first, const char* _second)
 {
-    mmpfpp::external::plugin_registrar reg(_params, _stsize);
+    mgpfpp::external::plugin_registrar reg(_params, _stsize);
     auto ec = reg.init();
     if (ec) return ec;
     ec = reg.register_object<test_helper>(_first, (const MemeByte_t*)"test.type", 9);
@@ -185,15 +185,15 @@ MemeInteger_t two_objects_init_impl(const mmpf_init_params* _params, mmint_t _st
     return 0;
 }
 
-MemeInteger_t plugin_a_two_objects_init(const mmpf_init_params* _params, mmint_t _stsize,
-                                        mmpf_exit_func_ptr* _out)
+MemeInteger_t plugin_a_two_objects_init(const mgpf_init_params* _params, mmint_t _stsize,
+                                        mgpf_exit_func_ptr* _out)
 {
     return two_objects_init_impl(_params, _stsize, _out,
                                  "pluginA.object.1", "pluginA.object.2");
 }
 
-MemeInteger_t plugin_b_two_objects_init(const mmpf_init_params* _params, mmint_t _stsize,
-                                        mmpf_exit_func_ptr* _out)
+MemeInteger_t plugin_b_two_objects_init(const mgpf_init_params* _params, mmint_t _stsize,
+                                        mgpf_exit_func_ptr* _out)
 {
     return two_objects_init_impl(_params, _stsize, _out,
                                  "pluginB.object.1", "pluginB.object.2");
@@ -216,9 +216,9 @@ mmint_t           g_app_type_length = 0;
 
 struct app_type_helper
 {
-    static void* create_func(mmpf_obj_params* _params, mmint_t _stsize)
+    static void* create_func(mgpf_obj_params* _params, mmint_t _stsize)
     {
-        if (_stsize < (mmint_t)sizeof(mmpf_obj_params_t))
+        if (_stsize < (mmint_t)sizeof(mgpf_obj_params_t))
             return nullptr;
 
         auto* obj = new test_object_header();
@@ -236,16 +236,16 @@ struct app_type_helper
     static MemeInteger_t destroy_func(void* _p) { return test_destroy_func(_p); }
 };
 
-MemeInteger_t app_type_plugin_init(const mmpf_init_params* _params, mmint_t _stsize,
-                                   mmpf_exit_func_ptr* _out)
+MemeInteger_t app_type_plugin_init(const mgpf_init_params* _params, mmint_t _stsize,
+                                   mgpf_exit_func_ptr* _out)
 {
-    mmpfpp::external::plugin_registrar reg(_params, _stsize);
+    mgpfpp::external::plugin_registrar reg(_params, _stsize);
     auto ec = reg.init();
     if (ec) return ec;
 
     // Called through the C API so a negative length (-1, NUL terminated) can
     // be expressed: plugin_registrar takes an unsigned length.
-    mmpf_register_params_t rp{};
+    mgpf_register_params_t rp{};
     rp.app_type      = g_app_type_bytes;
     rp.app_type_slen = g_app_type_length;
     rp.create_func   = &app_type_helper::create_func;
@@ -309,9 +309,9 @@ int               g_object_destroyed   = 0;
 const MemeByte_t* g_object_fill_type   = (const MemeByte_t*)"test.type";
 mmint_t           g_object_fill_length = 9;
 
-void* counting_create_func(mmpf_obj_params* _params, mmint_t _stsize)
+void* counting_create_func(mgpf_obj_params* _params, mmint_t _stsize)
 {
-    if (_stsize < (mmint_t)sizeof(mmpf_obj_params_t))
+    if (_stsize < (mmint_t)sizeof(mgpf_obj_params_t))
         return nullptr;
 
     auto* obj = new test_object_header();
@@ -336,14 +336,14 @@ MemeInteger_t counting_destroy_func(void* _p)
 
 struct counting_helper
 {
-    static void* create_func(mmpf_obj_params* _p, mmint_t _s) { return counting_create_func(_p, _s); }
+    static void* create_func(mgpf_obj_params* _p, mmint_t _s) { return counting_create_func(_p, _s); }
     static MemeInteger_t destroy_func(void* _p) { return counting_destroy_func(_p); }
 };
 
-MemeInteger_t counting_plugin_init(const mmpf_init_params* _params, mmint_t _stsize,
-                                   mmpf_exit_func_ptr* _out)
+MemeInteger_t counting_plugin_init(const mgpf_init_params* _params, mmint_t _stsize,
+                                   mgpf_exit_func_ptr* _out)
 {
-    mmpfpp::external::plugin_registrar reg(_params, _stsize);
+    mgpfpp::external::plugin_registrar reg(_params, _stsize);
     auto ec = reg.init();
     if (ec) return ec;
     ec = reg.register_object<counting_helper>("counted.object", (const MemeByte_t*)"test.type", 9);
@@ -357,7 +357,7 @@ struct throwing_factory : public mmp::object_adapter<test_adapter, test_object_h
     virtual memepp::string app_type() const override { return "test.type"; }
 
     virtual mmp::iplugin* create_adapt(void* _object,
-                                       const std::function<mmpf_destroy_func_t>&) override
+                                       const std::function<mgpf_destroy_func_t>&) override
     {
         throw std::bad_alloc();
     }
@@ -377,8 +377,8 @@ struct throwing_factory : public mmp::object_adapter<test_adapter, test_object_h
 
 TEST_CASE("plugin_fill/valid - fill then valid passes", "[plugin_valid]")
 {
-    mmpf_plugin_t p{};
-    REQUIRE(mmp::default_plugin_fill_func(&p, sizeof(mmpf_plugin_t),
+    mgpf_plugin_t p{};
+    REQUIRE(mmp::default_plugin_fill_func(&p, sizeof(mgpf_plugin_t),
                 (const MemeByte_t*)"test.type", 9) == 0);
     REQUIRE(p.__v3 == 0);
     REQUIRE(p.__v2 == 9);
@@ -387,11 +387,11 @@ TEST_CASE("plugin_fill/valid - fill then valid passes", "[plugin_valid]")
 
 TEST_CASE("plugin_fill - null object or small struct returns MGEC__INVAL", "[plugin_valid]")
 {
-    REQUIRE(mmp::default_plugin_fill_func(nullptr, sizeof(mmpf_plugin_t),
+    REQUIRE(mmp::default_plugin_fill_func(nullptr, sizeof(mgpf_plugin_t),
                 (const MemeByte_t*)"t", 1) == MGEC__INVAL);
 
-    mmpf_plugin_t p{};
-    REQUIRE(mmp::default_plugin_fill_func(&p, sizeof(mmpf_plugin_t) - 1,
+    mgpf_plugin_t p{};
+    REQUIRE(mmp::default_plugin_fill_func(&p, sizeof(mgpf_plugin_t) - 1,
                 (const MemeByte_t*)"t", 1) == MGEC__INVAL);
 }
 
@@ -402,8 +402,8 @@ TEST_CASE("plugin_valid - null object fails", "[plugin_valid]")
 
 TEST_CASE("plugin_valid - tampered fields fail", "[plugin_valid]")
 {
-    mmpf_plugin_t p{};
-    REQUIRE(mmp::default_plugin_fill_func(&p, sizeof(mmpf_plugin_t),
+    mgpf_plugin_t p{};
+    REQUIRE(mmp::default_plugin_fill_func(&p, sizeof(mgpf_plugin_t),
                 (const MemeByte_t*)"test.type", 9) == 0);
 
     // wrong app type
@@ -413,12 +413,12 @@ TEST_CASE("plugin_valid - tampered fields fail", "[plugin_valid]")
     REQUIRE(mmp::default_plugin_valid_func(&p, (const MemeByte_t*)"test.type", 8) == -1);
 
     // restore, then tamper __v1 and __v3
-    REQUIRE(mmp::default_plugin_fill_func(&p, sizeof(mmpf_plugin_t),
+    REQUIRE(mmp::default_plugin_fill_func(&p, sizeof(mgpf_plugin_t),
                 (const MemeByte_t*)"test.type", 9) == 0);
     p.__v1 ^= 0xFF;
     REQUIRE(mmp::default_plugin_valid_func(&p, (const MemeByte_t*)"test.type", 9) == -1);
 
-    REQUIRE(mmp::default_plugin_fill_func(&p, sizeof(mmpf_plugin_t),
+    REQUIRE(mmp::default_plugin_fill_func(&p, sizeof(mgpf_plugin_t),
                 (const MemeByte_t*)"test.type", 9) == 0);
     p.__v3 = 1;
     REQUIRE(mmp::default_plugin_valid_func(&p, (const MemeByte_t*)"test.type", 9) == -1);
@@ -861,7 +861,7 @@ TEST_CASE("app_service_adapter - log callback with null app is a no-op", "[app_s
 {
     mmp::app_service_adapter app;
     auto& svc = app.application_services();
-    svc.log_func(nullptr, mmpf_loglvl_info, (const uint8_t*)"msg", 3);
+    svc.log_func(nullptr, mgpf_loglvl_info, (const uint8_t*)"msg", 3);
     // must not crash; also verify the manager-side log callback tolerates null
 }
 
@@ -874,7 +874,7 @@ TEST_CASE("manager - log callback receives framework messages", "[manager][log]"
     auto mgr = mmp::manager::create();
 
     int logged = 0;
-    mgr->set_log_callback([&](mmpf_loglvl_e, const memepp::string_view&) { ++logged; });
+    mgr->set_log_callback([&](mgpf_loglvl_e, const memepp::string_view&) { ++logged; });
 
     // unknown plugin creation logs a warning
     mmp::app_service_adapter app;
@@ -1109,14 +1109,14 @@ namespace {
 
 struct throwing_destroy_object
 {
-    mmpf_plugin_t base;
+    mgpf_plugin_t base;
 };
 
 int g_throwing_destroy_calls = 0;
 
-void* throwing_destroy_create(mmpf_obj_params* _params, mmint_t _stsize)
+void* throwing_destroy_create(mgpf_obj_params* _params, mmint_t _stsize)
 {
-    if (!_params || _stsize < (mmint_t)sizeof(mmpf_obj_params_t))
+    if (!_params || _stsize < (mmint_t)sizeof(mgpf_obj_params_t))
         return nullptr;
 
     auto* obj = new throwing_destroy_object();
@@ -1140,14 +1140,14 @@ MemeInteger_t throwing_destroy_destroy(void* _p)
 
 struct throwing_destroy_helper
 {
-    static void* create_func(mmpf_obj_params* _p, mmint_t _s) { return throwing_destroy_create(_p, _s); }
+    static void* create_func(mgpf_obj_params* _p, mmint_t _s) { return throwing_destroy_create(_p, _s); }
     static MemeInteger_t destroy_func(void* _p) { return throwing_destroy_destroy(_p); }
 };
 
-MemeInteger_t throwing_destroy_plugin_init(const mmpf_init_params* _params, mmint_t _stsize,
-                                           mmpf_exit_func_ptr* _out)
+MemeInteger_t throwing_destroy_plugin_init(const mgpf_init_params* _params, mmint_t _stsize,
+                                           mgpf_exit_func_ptr* _out)
 {
-    mmpfpp::external::plugin_registrar reg(_params, _stsize);
+    mgpfpp::external::plugin_registrar reg(_params, _stsize);
     auto ec = reg.init();
     if (ec) return ec;
     ec = reg.register_object<throwing_destroy_helper>("td.object",
@@ -1159,7 +1159,7 @@ MemeInteger_t throwing_destroy_plugin_init(const mmpf_init_params* _params, mmin
 
 struct throwing_destroy_adapter : public mmp::iplugin
 {
-    MMPF_ADAPTERCLASS_MEMBER(throwing_destroy_adapter, throwing_destroy_object)
+    MGPF_ADAPTERCLASS_MEMBER(throwing_destroy_adapter, throwing_destroy_object)
 };
 
 struct throwing_destroy_factory
@@ -1180,7 +1180,7 @@ TEST_CASE("manager - destroy callback throwing is caught", "[manager][create]")
 {
     auto mgr = mmp::manager::create();
     std::string logs;
-    mgr->set_log_callback([&](mmpf_loglvl_e, const memepp::string_view& _sv)
+    mgr->set_log_callback([&](mgpf_loglvl_e, const memepp::string_view& _sv)
     {
         logs.append(reinterpret_cast<const char*>(_sv.data()), _sv.size());
         logs.push_back('\n');
@@ -1206,7 +1206,7 @@ TEST_CASE("manager - failing plugin init logs a reason, not bad_function_call", 
 {
     auto mgr = mmp::manager::create();
     std::string logs;
-    mgr->set_log_callback([&](mmpf_loglvl_e, const memepp::string_view& _sv)
+    mgr->set_log_callback([&](mgpf_loglvl_e, const memepp::string_view& _sv)
     {
         logs.append(reinterpret_cast<const char*>(_sv.data()), _sv.size());
         logs.push_back('\n');
@@ -1221,7 +1221,7 @@ TEST_CASE("manager - log callback may re-enter the manager", "[manager][log]")
 {
     auto mgr = mmp::manager::create();
     int calls = 0;
-    mgr->set_log_callback([&](mmpf_loglvl_e, const memepp::string_view&)
+    mgr->set_log_callback([&](mgpf_loglvl_e, const memepp::string_view&)
     {
         ++calls;
         // Both calls take the manager lock; they must not deadlock here.
@@ -1245,12 +1245,12 @@ namespace {
 
 struct throwing_cleanup_object
 {
-    mmpf_plugin_t base;
+    mgpf_plugin_t base;
 };
 
-void* throwing_cleanup_create(mmpf_obj_params* _params, mmint_t _stsize)
+void* throwing_cleanup_create(mgpf_obj_params* _params, mmint_t _stsize)
 {
-    if (!_params || _stsize < (mmint_t)sizeof(mmpf_obj_params_t))
+    if (!_params || _stsize < (mmint_t)sizeof(mgpf_obj_params_t))
         return nullptr;
 
     auto* obj = new throwing_cleanup_object();
@@ -1276,14 +1276,14 @@ MemeInteger_t throwing_cleanup_destroy(void* _p)
 
 struct throwing_cleanup_helper
 {
-    static void* create_func(mmpf_obj_params* _p, mmint_t _s) { return throwing_cleanup_create(_p, _s); }
+    static void* create_func(mgpf_obj_params* _p, mmint_t _s) { return throwing_cleanup_create(_p, _s); }
     static MemeInteger_t destroy_func(void* _p) { return throwing_cleanup_destroy(_p); }
 };
 
-MemeInteger_t throwing_cleanup_plugin_init(const mmpf_init_params* _params, mmint_t _stsize,
-                                           mmpf_exit_func_ptr* _out)
+MemeInteger_t throwing_cleanup_plugin_init(const mgpf_init_params* _params, mmint_t _stsize,
+                                           mgpf_exit_func_ptr* _out)
 {
-    mmpfpp::external::plugin_registrar reg(_params, _stsize);
+    mgpfpp::external::plugin_registrar reg(_params, _stsize);
     auto ec = reg.init();
     if (ec) return ec;
     ec = reg.register_object<throwing_cleanup_helper>("tc.object",
@@ -1295,7 +1295,7 @@ MemeInteger_t throwing_cleanup_plugin_init(const mmpf_init_params* _params, mmin
 
 struct throwing_cleanup_adapter : public mmp::iplugin
 {
-    MMPF_ADAPTERCLASS_MEMBER(throwing_cleanup_adapter, throwing_cleanup_object)
+    MGPF_ADAPTERCLASS_MEMBER(throwing_cleanup_adapter, throwing_cleanup_object)
 };
 
 struct throwing_cleanup_factory
@@ -1316,7 +1316,7 @@ TEST_CASE("manager - destroy callback throwing during create cleanup is caught",
 {
     auto mgr = mmp::manager::create();
     std::string logs;
-    mgr->set_log_callback([&](mmpf_loglvl_e, const memepp::string_view& _sv)
+    mgr->set_log_callback([&](mgpf_loglvl_e, const memepp::string_view& _sv)
     {
         logs.append(reinterpret_cast<const char*>(_sv.data()), _sv.size());
         logs.push_back('\n');

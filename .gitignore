@@ -30,9 +30,9 @@
 *.exe
 *.out
 *.app
-/unit_tests/unit_test/out/build/mmpf_unittest.sln
-/unit_tests/unit_test/out/build/mmpf_unittest.vcxproj
-/unit_tests/unit_test/out/build/mmpf_unittest.vcxproj.filters
+/unit_tests/unit_test/out/build/mgpf_unittest.sln
+/unit_tests/unit_test/out/build/mgpf_unittest.vcxproj
+/unit_tests/unit_test/out/build/mgpf_unittest.vcxproj.filters
 
 # Build output directories
 build*/

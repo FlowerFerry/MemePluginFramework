@@ -3,7 +3,7 @@
 // must re-initialize the plugin without invoking exit.
 
 #include <catch2/catch.hpp>
-#include <mmpfpp/internal/manager.h>
+#include <mgpfpp/internal/manager.h>
 #include <megopp/os/dynamic_library.h>
 
 #include <windows.h>
@@ -15,7 +15,7 @@
 #include <string>
 #include <thread>
 
-namespace mmp = mmpfpp::internal;
+namespace mmp = mgpfpp::internal;
 namespace mm  = memepp;
 
 namespace {
@@ -29,7 +29,7 @@ std::string plugin_dll_name()
     if (last_slash)
         last_slash[1] = 0;
 
-    return std::string(exe_path) + "mmpf_test_plugin.dll";
+    return std::string(exe_path) + "mgpf_test_plugin.dll";
 }
 
 mm::string plugin_dll_path()
@@ -62,21 +62,21 @@ struct plugin_probe
 
         module_anchor() = lib;
 
-        exit_count = lib->get_symbol<int()>("mmpf_test_exit_count");
-        exit_reset = lib->get_symbol<int()>("mmpf_test_exit_reset");
+        exit_count = lib->get_symbol<int()>("mgpf_test_exit_count");
+        exit_reset = lib->get_symbol<int()>("mgpf_test_exit_reset");
         return exit_count && exit_reset;
     }
 };
 
 struct shrink_object_header
 {
-    mmpf_plugin_t base;
+    mgpf_plugin_t base;
     int           payload = 7;
 };
 
 struct shrink_adapter : public mmp::iplugin
 {
-    MMPF_ADAPTERCLASS_MEMBER(shrink_adapter, shrink_object_header)
+    MGPF_ADAPTERCLASS_MEMBER(shrink_adapter, shrink_object_header)
 };
 
 struct shrink_factory : public mmp::object_adapter<shrink_adapter, shrink_object_header>
@@ -92,7 +92,7 @@ struct shrink_factory : public mmp::object_adapter<shrink_adapter, shrink_object
 
 void set_skip_second_object(const char* _value)
 {
-    _putenv_s("MMPF_TEST_SKIP_SECOND_OBJECT", _value);
+    _putenv_s("MGPF_TEST_SKIP_SECOND_OBJECT", _value);
 }
 
 struct skip_env_reset
@@ -193,7 +193,7 @@ TEST_CASE("manager - create_object reports an error when the resumed plugin lost
 
 TEST_CASE("manager - create_object is rejected while the exit callback runs", "[manager][create]")
 {
-    _putenv_s("MMPF_TEST_SLOW_EXIT_MS", "600");
+    _putenv_s("MGPF_TEST_SLOW_EXIT_MS", "600");
 
     plugin_probe probe;
     REQUIRE(probe.open());
@@ -229,7 +229,7 @@ TEST_CASE("manager - create_object is rejected while the exit callback runs", "[
     REQUIRE(cec == -1);
 
     // Once the pause finished, a create wakes the plugin again.
-    _putenv_s("MMPF_TEST_SLOW_EXIT_MS", "");
+    _putenv_s("MGPF_TEST_SLOW_EXIT_MS", "");
 
     auto [obj2, cec2] = mgr->create_object("dyn.object", "dynplug", app, factory);
     REQUIRE(cec2 == 0);
@@ -308,16 +308,16 @@ TEST_CASE("manager - a throwing exit is caught and unload still succeeds", "[man
 
     auto mgr = mmp::manager::create();
     std::string logs;
-    mgr->set_log_callback([&](mmpf_loglvl_e, const memepp::string_view& _sv)
+    mgr->set_log_callback([&](mgpf_loglvl_e, const memepp::string_view& _sv)
     {
         logs.append(reinterpret_cast<const char*>(_sv.data()), _sv.size());
         logs.push_back('\n');
     });
 
-    _putenv(const_cast<char*>("MMPF_TEST_EXIT_THROW=1"));
+    _putenv(const_cast<char*>("MGPF_TEST_EXIT_THROW=1"));
     auto load_ec = mgr->load_by_path("dynplug", plugin_dll_path());
     auto unload_ec = (load_ec == 0) ? mgr->unload("dynplug") : load_ec;
-    _putenv(const_cast<char*>("MMPF_TEST_EXIT_THROW="));
+    _putenv(const_cast<char*>("MGPF_TEST_EXIT_THROW="));
 
     REQUIRE(load_ec == 0);
     REQUIRE(unload_ec == 0);
@@ -329,15 +329,15 @@ TEST_CASE("manager - failing dynamic init does not log bad_function_call", "[man
 {
     auto mgr = mmp::manager::create();
     std::string logs;
-    mgr->set_log_callback([&](mmpf_loglvl_e, const memepp::string_view& _sv)
+    mgr->set_log_callback([&](mgpf_loglvl_e, const memepp::string_view& _sv)
     {
         logs.append(reinterpret_cast<const char*>(_sv.data()), _sv.size());
         logs.push_back('\n');
     });
 
-    _putenv(const_cast<char*>("MMPF_TEST_INIT_FAIL=1"));
+    _putenv(const_cast<char*>("MGPF_TEST_INIT_FAIL=1"));
     auto ec = mgr->load_by_path("dynplug", plugin_dll_path());
-    _putenv(const_cast<char*>("MMPF_TEST_INIT_FAIL="));
+    _putenv(const_cast<char*>("MGPF_TEST_INIT_FAIL="));
 
     REQUIRE(ec < 0);
     REQUIRE(logs.find("bad_function_call") == std::string::npos);

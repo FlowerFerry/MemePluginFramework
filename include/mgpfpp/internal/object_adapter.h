@@ -1,14 +1,14 @@
 
-#ifndef MMPFPP_INTERNAL_OBJECT_ADAPTER_H_INCLUDED
-#define MMPFPP_INTERNAL_OBJECT_ADAPTER_H_INCLUDED
+#ifndef MGPFPP_INTERNAL_OBJECT_ADAPTER_H_INCLUDED
+#define MGPFPP_INTERNAL_OBJECT_ADAPTER_H_INCLUDED
 
-#include "mmpfpp/internal/iplugin.h"
+#include "mgpfpp/internal/iplugin.h"
 #include <memepp/string.hpp>
 
 #include <functional>
 #include <type_traits>
 
-namespace mmpfpp {
+namespace mgpfpp {
 namespace internal {
 
 	struct iobject_adapter
@@ -16,7 +16,7 @@ namespace internal {
 
 		virtual ~iobject_adapter() {}
 
-		virtual struct iplugin * create_adapt(void * _object, const std::function<mmpf_destroy_func_t> & _dfp) = 0;
+		virtual struct iplugin * create_adapt(void * _object, const std::function<mgpf_destroy_func_t> & _dfp) = 0;
 
 		virtual memepp::string app_type() const = 0;
 
@@ -34,7 +34,7 @@ namespace internal {
 	{
         typedef T derive_adapter_t;
 
-		virtual struct iplugin * create_adapt(void * _object, const std::function<mmpf_destroy_func_t> & _dfp)
+		virtual struct iplugin * create_adapt(void * _object, const std::function<mgpf_destroy_func_t> & _dfp)
 		{
 			return new T((U *)_object, _dfp);
 		}
@@ -62,11 +62,11 @@ namespace internal {
 	};
 
 }; // namespace internal
-}; // namespace mmpfpp
+}; // namespace mgpfpp
 
-#define MMPF_ADAPTERCLASS_MEMBER(ADAPTER, SRC) \
+#define MGPF_ADAPTERCLASS_MEMBER(ADAPTER, SRC) \
 public: \
-	ADAPTER(SRC* _obj, const std::function<mmpf_destroy_func_t>& _fn): \
+	ADAPTER(SRC* _obj, const std::function<mgpf_destroy_func_t>& _fn): \
 		obj_(_obj), \
 		func_(_fn) \
 	{} \
@@ -77,6 +77,6 @@ public: \
 	} \
 private: \
 	SRC* obj_; \
-	std::function<mmpf_destroy_func_t> func_;
+	std::function<mgpf_destroy_func_t> func_;
 
-#endif // !MMPFPP_INTERNAL_OBJECT_ADAPTER_H_INCLUDED
+#endif // !MGPFPP_INTERNAL_OBJECT_ADAPTER_H_INCLUDED

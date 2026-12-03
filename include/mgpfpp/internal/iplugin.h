@@ -1,12 +1,12 @@
 
-#ifndef MMPFPP_INTERNAL_IPLUGIN_H_INCLUDED
-#define MMPFPP_INTERNAL_IPLUGIN_H_INCLUDED
+#ifndef MGPFPP_INTERNAL_IPLUGIN_H_INCLUDED
+#define MGPFPP_INTERNAL_IPLUGIN_H_INCLUDED
 
-#include "mmpf/external/plugin.h"
+#include "mgpf/external/plugin.h"
 #include "mego/predef/os/windows.h"
 #include "memepp/string_view.hpp"
 
-namespace mmpfpp {
+namespace mgpfpp {
 namespace internal {
 
 	inline memepp::string_view dylib_name_suffix()
@@ -29,6 +29,6 @@ namespace internal {
 	};
 
 }; // namespace internal
-}; // namespace mmpfpp
+}; // namespace mgpfpp
 
-#endif // !MMPFPP_INTERNAL_IPLUGIN_H_INCLUDED
+#endif // !MGPFPP_INTERNAL_IPLUGIN_H_INCLUDED

@@ -3,9 +3,9 @@
 //
 // The host keeps its own dynamic_library handle on this module, which keeps it
 // mapped after the manager drops its reference and makes the counters readable
-// through mmpf_test_exit_count()/mmpf_test_exit_reset().
+// through mgpf_test_exit_count()/mgpf_test_exit_reset().
 
-#include <mmpfpp/external/plugin_registrar.h>
+#include <mgpfpp/external/plugin_registrar.h>
 
 #include <chrono>
 #include <cstdlib>
@@ -19,13 +19,13 @@ int g_exit_calls = 0;
 
 struct plugin_object_header
 {
-    mmpf_plugin_t base;
+    mgpf_plugin_t base;
     int           payload = 7;
 };
 
-void* plugin_object_create(mmpf_obj_params* _params, mmint_t _stsize)
+void* plugin_object_create(mgpf_obj_params* _params, mmint_t _stsize)
 {
-    if (_stsize < (mmint_t)sizeof(mmpf_obj_params_t))
+    if (_stsize < (mmint_t)sizeof(mgpf_obj_params_t))
         return nullptr;
 
     auto* obj = new plugin_object_header();
@@ -50,11 +50,11 @@ MemeInteger_t plugin_exit()
 {
     ++g_exit_calls;
 
-    const char* throw_exit = std::getenv("MMPF_TEST_EXIT_THROW");
+    const char* throw_exit = std::getenv("MGPF_TEST_EXIT_THROW");
     if (throw_exit && std::strcmp(throw_exit, "1") == 0)
         throw std::runtime_error("exit boom");
 
-    const char* slow_ms = std::getenv("MMPF_TEST_SLOW_EXIT_MS");
+    const char* slow_ms = std::getenv("MGPF_TEST_SLOW_EXIT_MS");
     if (slow_ms && *slow_ms) {
         int ms = std::atoi(slow_ms);
         if (ms > 0)
@@ -66,23 +66,23 @@ MemeInteger_t plugin_exit()
 
 struct plugin_helper
 {
-    static void* create_func(mmpf_obj_params* _p, mmint_t _s) { return plugin_object_create(_p, _s); }
+    static void* create_func(mgpf_obj_params* _p, mmint_t _s) { return plugin_object_create(_p, _s); }
     static MemeInteger_t destroy_func(void* _p) { return plugin_object_destroy(_p); }
 };
 
 } // namespace
 
 extern "C" __declspec(dllexport)
-MemeInteger_t mmpf_init(const mmpf_init_params_t* _params, mmint_t _stsize,
-                        mmpf_exit_func_ptr* _out)
+MemeInteger_t mgpf_init(const mgpf_init_params_t* _params, mmint_t _stsize,
+                        mgpf_exit_func_ptr* _out)
 {
     // Test hook: fail the init before providing an exit function, so the
     // manager's error cleanup runs with an empty exit_func_.
-    const char* fail_init = std::getenv("MMPF_TEST_INIT_FAIL");
+    const char* fail_init = std::getenv("MGPF_TEST_INIT_FAIL");
     if (fail_init && std::strcmp(fail_init, "1") == 0)
         return -1;
 
-    mmpfpp::external::plugin_registrar reg(_params, (rsize_t)_stsize);
+    mgpfpp::external::plugin_registrar reg(_params, (rsize_t)_stsize);
     auto ec = reg.init();
     if (ec) return ec;
     ec = reg.register_object<plugin_helper>("dyn.object", (const MemeByte_t*)"test.type", 9);
@@ -90,7 +90,7 @@ MemeInteger_t mmpf_init(const mmpf_init_params_t* _params, mmint_t _stsize,
 
     // The test for the "object set shrinks after resume" path sets this
     // variable before reloading the plugin.
-    const char* skip_second = std::getenv("MMPF_TEST_SKIP_SECOND_OBJECT");
+    const char* skip_second = std::getenv("MGPF_TEST_SKIP_SECOND_OBJECT");
     if (!skip_second || std::strcmp(skip_second, "1") != 0) {
         ec = reg.register_object<plugin_helper>("dyn.object2", (const MemeByte_t*)"test.type", 9);
         if (ec) return ec;
@@ -100,12 +100,12 @@ MemeInteger_t mmpf_init(const mmpf_init_params_t* _params, mmint_t _stsize,
     return 0;
 }
 
-extern "C" __declspec(dllexport) int mmpf_test_exit_count()
+extern "C" __declspec(dllexport) int mgpf_test_exit_count()
 {
     return g_exit_calls;
 }
 
-extern "C" __declspec(dllexport) int mmpf_test_exit_reset()
+extern "C" __declspec(dllexport) int mgpf_test_exit_reset()
 {
     g_exit_calls = 0;
     return 0;

@@ -1,8 +1,8 @@
 
-#ifndef MMPFPP_INTERNAL_MANAGER_H_INCLUDED
-#define MMPFPP_INTERNAL_MANAGER_H_INCLUDED
+#ifndef MGPFPP_INTERNAL_MANAGER_H_INCLUDED
+#define MGPFPP_INTERNAL_MANAGER_H_INCLUDED
 
-#include <mmpf/external/plugin.h>
+#include <mgpf/external/plugin.h>
 #include "object_adapter.h"
 #include "ref_counter.h"
 
@@ -31,7 +31,7 @@
 #include <memepp/hash/std_hash.hpp>
 #include <megopp/util/template_random.h>
 
-namespace mmpfpp {
+namespace mgpfpp {
 namespace internal {
 
 	namespace mm = memepp;
@@ -52,9 +52,9 @@ namespace internal {
 	}
 
 	inline MemeInteger_t default_plugin_fill_func(
-                mmpf_plugin_t* _object, mmint_t _struct_size, const MemeByte_t* _app_type, mmint_t _app_type_slen)
+                mgpf_plugin_t* _object, mmint_t _struct_size, const MemeByte_t* _app_type, mmint_t _app_type_slen)
 	{
-		if (MEGO_SYMBOL__UNLIKELY(!_object || sizeof(mmpf_plugin_t) > _struct_size))
+		if (MEGO_SYMBOL__UNLIKELY(!_object || sizeof(mgpf_plugin_t) > _struct_size))
 			return (MGEC__INVAL);
 
 		auto app_type = __app_type_view(_app_type, _app_type_slen);
@@ -67,7 +67,7 @@ namespace internal {
 	}
 
 	inline MemeInteger_t default_plugin_valid_func(
-                mmpf_plugin_t* _object, const MemeByte_t* _app_type, mmint_t _app_type_slen)
+                mgpf_plugin_t* _object, const MemeByte_t* _app_type, mmint_t _app_type_slen)
 	{
 		if (!_object)
 			return -1;
@@ -86,7 +86,7 @@ namespace internal {
 	}
 
 	typedef MemeInteger_t plugin_valid_func_t(
-                mmpf_plugin_t* _object, const MemeByte_t* _app_type, mmint_t _app_type_slen);
+                mgpf_plugin_t* _object, const MemeByte_t* _app_type, mmint_t _app_type_slen);
 	typedef plugin_valid_func_t* plugin_valid_func_ptr;
 
 	struct app_service_adapter
@@ -94,46 +94,46 @@ namespace internal {
 		app_service_adapter() 
 		{
 			memset(&application_services_, 0, sizeof(application_services_));
-			application_services_.app = reinterpret_cast<mmpf_app_ptr>(this);
+			application_services_.app = reinterpret_cast<mgpf_app_ptr>(this);
 			application_services_.log_func = __provide_log_callback;
 			application_services_.invoke_service = __provide_invoke_callback;
 		}
 
 		virtual ~app_service_adapter() {}
 
-		inline mmpf_app_version_t version() const
+		inline mgpf_app_version_t version() const
 		{
 			return application_services_.version;
 		}
 
-		inline void version(mmpf_app_version_t _version)
+		inline void version(mgpf_app_version_t _version)
 		{
 			application_services_.version = _version;
 		}
 
-		inline mmpf_app_services& application_services()
+		inline mgpf_app_services& application_services()
 		{
 			return application_services_;
 		}
 
 	private:
 		
-		inline void __provide_log(mmpf_loglvl_e, const mm::string_view&);
+		inline void __provide_log(mgpf_loglvl_e, const mm::string_view&);
 		inline MemeInteger_t __provide_invoke(const mm::string_view& _name, void *  _param);
 
 		inline static void __provide_log_callback(
-			mmpf_app_ptr, mmpf_loglvl_e, const uint8_t* _msg, mmint_t _msglen
+			mgpf_app_ptr, mgpf_loglvl_e, const uint8_t* _msg, mmint_t _msglen
 		);
 		inline static MemeInteger_t __provide_invoke_callback(
-			mmpf_app_ptr, const uint8_t * _service_name, mmint_t _namelen, void * _service_params
+			mgpf_app_ptr, const uint8_t * _service_name, mmint_t _namelen, void * _service_params
 		);
 
-		std::function<void(mmpf_loglvl_e, const mm::string_view&)> log_fn_;
+		std::function<void(mgpf_loglvl_e, const mm::string_view&)> log_fn_;
 		std::function<void(const mm::string_view& _name, void* _param)> invoke_fn_;
-		mmpf_app_services application_services_;
+		mgpf_app_services application_services_;
 	};
 
-	inline void app_service_adapter::__provide_log(mmpf_loglvl_e _lvl, const mm::string_view & _msg)
+	inline void app_service_adapter::__provide_log(mgpf_loglvl_e _lvl, const mm::string_view & _msg)
 	{
 		try {
 			if (log_fn_)
@@ -160,7 +160,7 @@ namespace internal {
 			msg = ex.what();
 		}
 		if (msg.size()) {
-			__provide_log(mmpf_loglvl_error,
+			__provide_log(mgpf_loglvl_error,
 				mm::c_format(256, "(throw exception: %s)", msg.data()));
 			return -1;
 		}
@@ -168,7 +168,7 @@ namespace internal {
 	}
 
 	inline void app_service_adapter::__provide_log_callback(
-		mmpf_app_ptr _app, mmpf_loglvl_e _lvl, const uint8_t * _msg, mmint_t _msglen)
+		mgpf_app_ptr _app, mgpf_loglvl_e _lvl, const uint8_t * _msg, mmint_t _msglen)
 	{
 		if (!_app)
 			return;
@@ -178,7 +178,7 @@ namespace internal {
 	}
 
 	inline MemeInteger_t app_service_adapter::__provide_invoke_callback(
-		mmpf_app_ptr _app, const uint8_t * _service_name, mmint_t _namelen, void * _service_params)
+		mgpf_app_ptr _app, const uint8_t * _service_name, mmint_t _namelen, void * _service_params)
 	{
 		if (!_app || !_service_name)
 			return (MGEC__INVAL);
@@ -188,9 +188,9 @@ namespace internal {
 	}
 
 	class manager;
-	struct mmpf_manage_t
+	struct mgpf_manage_t
 	{
-		mmpf_manage_t()
+		mgpf_manage_t()
 		    : this_(nullptr)
 		{}
 		
@@ -220,8 +220,8 @@ namespace internal {
 
 
 		mm::string id_;
-		std::function<mmpf_create_func_t > cfunc_;
-		std::function<mmpf_destroy_func_t> dfunc_;
+		std::function<mgpf_create_func_t > cfunc_;
+		std::function<mgpf_destroy_func_t> dfunc_;
 		std::shared_ptr<mg::os::dynamic_library> dylib_;
 	};
     typedef std::shared_ptr<__object_instance> __object_instance_ptr;
@@ -241,8 +241,8 @@ namespace internal {
 		typedef std::unordered_map<object_id_view_t, object_param_ptr > objects_t;
 
         plugin_parameter() 
-		    : version_(MMPF_VER_NUMBER)
-			, ifacelang_(mmpf_ifacelang_C)
+		    : version_(MGPF_VER_NUMBER)
+			, ifacelang_(mgpf_ifacelang_C)
 			, status_(plugin_status_t::unloaded)
         {}
 
@@ -266,8 +266,8 @@ namespace internal {
 		mm::string path_;
 		mm::string builddate_;
 		mm::string buildtime_;
-		mmpf_version_t version_;
-		mmpf_ifacelang_e ifacelang_;
+		mgpf_version_t version_;
+		mgpf_ifacelang_e ifacelang_;
 
         objects_t objects_;
 
@@ -299,7 +299,7 @@ namespace internal {
 		mm::string id_;
 		ref_counter<std::mutex> ref_counter_;
 		std::shared_ptr<mg::os::dynamic_library> dylib_;
-		std::function<mmpf_exit_func_t> exit_func_;
+		std::function<mgpf_exit_func_t> exit_func_;
 
         objects_t objects_;
 	};
@@ -331,7 +331,7 @@ namespace internal {
         typedef mm::string_view plugin_id_view_t;
         typedef mm::string_view object_id_view_t;
 		
-		typedef std::function<void(mmpf_loglvl_e, const mm::string_view&)> log_callback;
+		typedef std::function<void(mgpf_loglvl_e, const mm::string_view&)> log_callback;
 		typedef std::function<void(const mm::string_view& _plugin_id, 
 			const mm::string_view& _object_id)> uninstall_callback;
 		typedef uninstall_callback objloaded_callback;
@@ -353,7 +353,7 @@ namespace internal {
 
 		inline void set_log_callback(log_callback _fn);
 		
-		errno_t init_plugin (const mm::string & _plugin_id, mmpf_init_func_ptr _func);
+		errno_t init_plugin (const mm::string & _plugin_id, mgpf_init_func_ptr _func);
 		errno_t load_by_path(const mm::string & _plugin_id, const mm::string & _path);
 		errno_t unload(plugin_id_view_t);
 		//! @brief Unloads the plugin, retrying while it is busy until the
@@ -423,37 +423,37 @@ namespace internal {
         __object_instance_ptr __find_object_instance_sync(
             const plugin_id_view_t& _plugin_id, const object_id_view_t& _object_id);
 
-		inline void __log(mmpf_loglvl_e, const mm::string_view&);
+		inline void __log(mgpf_loglvl_e, const mm::string_view&);
 		
 		inline void __provide_log(
-			const mm::string_view& _plugin_id, mmpf_loglvl_e, const mm::string_view&);
+			const mm::string_view& _plugin_id, mgpf_loglvl_e, const mm::string_view&);
 		inline integer_t __provide_invoke(
 			const mm::string_view& _plugin_id, const mm::string_view& _service_name, void * _service_params
 		);
 		inline integer_t __provide_register_plugin_info(
-			const mm::string_view& _plugin_id, const mmpf_build_info_t *, mmint_t _struct_size
+			const mm::string_view& _plugin_id, const mgpf_build_info_t *, mmint_t _struct_size
 		);
 		inline integer_t __provide_register_object(
 			const mm::string_view& _plugin_id, const mm::string_view& _object_id,
-			const mmpf_register_params * _params, mmint_t _struct_size
+			const mgpf_register_params * _params, mmint_t _struct_size
 		);
 
 		inline static void __provide_log_callback(
-                        mmpf_manage_ptr, mmpf_loglvl_e, const uint8_t* _msg, mmint_t _msglen
+                        mgpf_manage_ptr, mgpf_loglvl_e, const uint8_t* _msg, mmint_t _msglen
 		);
 		inline static integer_t __provide_invoke_callback(
-			mmpf_manage_ptr, const uint8_t * _service_name, mmint_t _namelen, void * _service_params
+			mgpf_manage_ptr, const uint8_t * _service_name, mmint_t _namelen, void * _service_params
 		);
 		inline static integer_t __provide_register_object_callback(
-                        mmpf_manage_ptr, const uint8_t * _object_id, mmint_t _id_strlen,
-                        const mmpf_register_params * _params, mmint_t _struct_size
+                        mgpf_manage_ptr, const uint8_t * _object_id, mmint_t _id_strlen,
+                        const mgpf_register_params * _params, mmint_t _struct_size
 		);
 		inline static integer_t __provide_register_plugin_info_callback(
-                        mmpf_manage_ptr, const mmpf_build_info_t *, mmint_t _struct_size
+                        mgpf_manage_ptr, const mgpf_build_info_t *, mmint_t _struct_size
 		);
 
 		mm::string init_func_name_;
-		mmpf_obj_preproc_func_ptr plugin_fill_fn_;
+		mgpf_obj_preproc_func_ptr plugin_fill_fn_;
 		plugin_valid_func_ptr plugin_valid_fn_;
 		log_callback log_fn_;
 		// Protects log_fn_ only. Never held while the callback runs, so a log
@@ -470,7 +470,7 @@ namespace internal {
 	};
 
 	inline manager::manager():
-		init_func_name_("mmpf_init"),
+		init_func_name_("mgpf_init"),
 		plugin_fill_fn_ (default_plugin_fill_func),
 		plugin_valid_fn_(default_plugin_valid_func)
 	{
@@ -487,7 +487,7 @@ namespace internal {
 		log_fn_.swap(_fn);
 	}
 
-	inline manager::errno_t manager::init_plugin(const mm::string & _plugin_id, mmpf_init_func_ptr _func)
+	inline manager::errno_t manager::init_plugin(const mm::string & _plugin_id, mgpf_init_func_ptr _func)
 	{
 		do {
 			std::unique_lock<std::mutex> locker(mtx_);
@@ -522,15 +522,15 @@ namespace internal {
 			}
 		} while (0);
 
-		mmpf_manage_t provide_manage_object;
-		mmpf_manage_services_t provide_manage_services;
-		mmpf_init_params_t provide_init_params;
+		mgpf_manage_t provide_manage_object;
+		mgpf_manage_services_t provide_manage_services;
+		mgpf_init_params_t provide_init_params;
 
 		provide_manage_object.this_ = this;
 		provide_manage_object.plugin_id_ = _plugin_id;
 
-		provide_manage_services.manage = reinterpret_cast<mmpf_manage_ptr>(&provide_manage_object);
-		provide_manage_services.version = MMPF_VER_NUMBER;
+		provide_manage_services.manage = reinterpret_cast<mgpf_manage_ptr>(&provide_manage_object);
+		provide_manage_services.version = MGPF_VER_NUMBER;
 		provide_manage_services.log_func = __provide_log_callback;
 		provide_manage_services.invoke_service = __provide_invoke_callback;
 
@@ -538,23 +538,23 @@ namespace internal {
 		provide_init_params.register_object = __provide_register_object_callback;
 		provide_init_params.register_plugin_info = __provide_register_plugin_info_callback;
 
-		mmpf_exit_func_ptr efunc = NULL;
+		mgpf_exit_func_ptr efunc = NULL;
 		MemeInteger_t ret = 0;
 		try {
 			ret = _func(&provide_init_params, sizeof(provide_init_params), &efunc);
 		}
 		catch (...) {
-			__log(mmpf_loglvl_error, mm::c_format(256,
+			__log(mgpf_loglvl_error, mm::c_format(256,
 				"plugin initialization function throws an unknown exception and plugin id(%s)", _plugin_id.data()));
 			return -1;
 		}
 		if (ret) {
-			__log(mmpf_loglvl_error, mm::c_format(256,
+			__log(mgpf_loglvl_error, mm::c_format(256,
 				"plugin initialization function failed and plugin id(%s), errcode(%d)", _plugin_id.data(), int(ret)));
 			return ret;
 		}
 		if (!efunc) {
-			__log(mmpf_loglvl_error, mm::c_format(256,
+			__log(mgpf_loglvl_error, mm::c_format(256,
 				"the plugin initialization process did not find the exit function and plugin id(%s)", _plugin_id.data()));
 			return -1;
 		}
@@ -565,7 +565,7 @@ namespace internal {
 			auto piit = plugin_insts_.find(_plugin_id);
 			if (piit == plugin_insts_.end()) {
                 locker.unlock();
-                __log(mmpf_loglvl_error, mm::c_format(256,
+                __log(mgpf_loglvl_error, mm::c_format(256,
                     "the plugin initialization process did not find the plugin instance and plugin id(%s)", _plugin_id.data()));
                 return -1;
 			}
@@ -574,7 +574,7 @@ namespace internal {
             auto ppit = plugin_params_.find(_plugin_id);
             if (ppit == plugin_params_.end()) {
                 locker.unlock();
-                __log(mmpf_loglvl_error, mm::c_format(256,
+                __log(mgpf_loglvl_error, mm::c_format(256,
                     "the plugin initialization process did not find the plugin parameter and plugin id(%s)", _plugin_id.data()));
                 return -1;
             }
@@ -586,7 +586,7 @@ namespace internal {
 			}
 			
 			locker.unlock();
-			__log(mmpf_loglvl_warning, mm::c_format(256,
+			__log(mgpf_loglvl_warning, mm::c_format(256,
 				"The plugin(%s) has not successfully registered any objects", _plugin_id.data()));
 			return (MGEC__CANCELED);
 		} while (0);
@@ -611,7 +611,7 @@ namespace internal {
 						cb_it.second(_plugin_id, it.first);
 				}
 				catch (std::exception & ex) {
-					__log(mmpf_loglvl_warning, mm::c_format(256,
+					__log(mgpf_loglvl_warning, mm::c_format(256,
 						"Throw an exception when executing a loaded callback. desc(%s), callback name(%s)",
 						ex.what(), cb_it.second.target_type().name()));
 				}
@@ -641,7 +641,7 @@ namespace internal {
 				break;
 
 			locker.unlock();
-			__log(mmpf_loglvl_warning, mm::c_format(256,
+			__log(mgpf_loglvl_warning, mm::c_format(256,
 				"Register the same ID(%s) repeatedly", _plugin_id.data()));
 			return (MGEC__EXIST);
 		} while (0);
@@ -649,15 +649,15 @@ namespace internal {
 		mm::string err;
 		auto dylib = mg::os::dynamic_library::load(_path, err, true);
 		if (!dylib) {
-			__log(mmpf_loglvl_error, mm::c_format(256,
+			__log(mgpf_loglvl_error, mm::c_format(256,
 				"Load dynamic library failed, msg(%s), file path(%s)",
 				err.data(), _path.data()));
 			return -1;
 		}
 
-		auto func = (dylib->get_symbol<mmpf_init_func_t>(init_func_name_.data()));
+		auto func = (dylib->get_symbol<mgpf_init_func_t>(init_func_name_.data()));
 		if (!func) {
-			__log(mmpf_loglvl_error, mm::c_format(256,
+			__log(mgpf_loglvl_error, mm::c_format(256,
 				"Dynamic library without the necessary initialization function 'plugin initialize'"
 				"file(%s)", _path.data()));
 			return -1;
@@ -677,7 +677,7 @@ namespace internal {
 
 		auto ret = init_plugin(_plugin_id, func);
 		if ( ret < 0 ) {
-			__log(mmpf_loglvl_error, mm::c_format(256,
+			__log(mgpf_loglvl_error, mm::c_format(256,
 				"Initialize plugin error. file(%s)", _path.data()));
 			return ret;
 		}
@@ -731,15 +731,15 @@ namespace internal {
         mm::string err;
         auto dylib = mg::os::dynamic_library::load(params->path_, err, true);
         if (!dylib) {
-            __log(mmpf_loglvl_error, mm::c_format(256,
+            __log(mgpf_loglvl_error, mm::c_format(256,
                 "Load dynamic library failed, msg(%s), file path(%s)",
                 err.data(), params->path_.data()));
             return (MGEC__NOENT);
         }
 		
-        auto func = (dylib->get_symbol<mmpf_init_func_t>(init_func_name_.data()));
+        auto func = (dylib->get_symbol<mgpf_init_func_t>(init_func_name_.data()));
         if (!func) {
-            __log(mmpf_loglvl_error, mm::c_format(256,
+            __log(mgpf_loglvl_error, mm::c_format(256,
                 "Dynamic library without the necessary initialization function; "
                 "file(%s)", params->path_.data()));
             return (MGEC__NOENT);
@@ -778,7 +778,7 @@ namespace internal {
 
         auto ret = init_plugin(pi->id_, func);
         if (ret < 0) {
-            __log(mmpf_loglvl_error, mm::c_format(256,
+            __log(mgpf_loglvl_error, mm::c_format(256,
                 "Initialize plugin error. file(%s)", params->path_.data()));
             return ret;
         }
@@ -805,7 +805,7 @@ namespace internal {
 
 		// Move the exit function out first: the instance destructor must not
 		// invoke it a second time when the last reference goes away.
-		std::function<mmpf_exit_func_t> exit_func;
+		std::function<mgpf_exit_func_t> exit_func;
 		if (idle)
 			exit_func = std::move(_inst->exit_func_);
 
@@ -817,7 +817,7 @@ namespace internal {
 		try {
 			auto ret = exit_func ? exit_func() : 0;
 			if (ret) {
-				__log(mmpf_loglvl_error, mm::c_format(256,
+				__log(mgpf_loglvl_error, mm::c_format(256,
 					"Plugin exit failed; plugin id(%s)", _id.data()));
 			}
 
@@ -845,7 +845,7 @@ namespace internal {
 			// The exit callback lives in the plugin module: its exception text
 			// (what()/typeid) must not be inspected across the DLL boundary.
 			// Report the host-owned identifier only.
-			__log(mmpf_loglvl_error, mm::c_format(256,
+			__log(mgpf_loglvl_error, mm::c_format(256,
 				"Plugin exit callback threw an exception; plugin id(%s)", _id.data()));
 
 			if (!_locker.owns_lock())
@@ -969,7 +969,7 @@ namespace internal {
         auto objparam = __find_object_param_sync(_plugin_id, _object_id);
         if (!objparam) {
             locker.unlock();
-            __log(mmpf_loglvl_warning, mm::c_format(256,
+            __log(mgpf_loglvl_warning, mm::c_format(256,
                 "The plugin(%s) object(%s) was not found",
                 _plugin_id.to_string().data(), _object_id.to_string().data()));
             return -1;
@@ -978,7 +978,7 @@ namespace internal {
 		auto paramit = plugin_params_.find(_plugin_id.to_string());
 		if (paramit == plugin_params_.end()) {
 			locker.unlock();
-			__log(mmpf_loglvl_warning, mm::c_format(256,
+			__log(mgpf_loglvl_warning, mm::c_format(256,
 				"The plugin(%s) object(%s) was not found",
 				_plugin_id.to_string().data(), _object_id.to_string().data()));
 			return -1;
@@ -986,7 +986,7 @@ namespace internal {
 
         if (paramit->second->status_ != plugin_status_t::loaded) {
             locker.unlock();
-            __log(mmpf_loglvl_warning, mm::c_format(256,
+            __log(mgpf_loglvl_warning, mm::c_format(256,
                 "The plugin(%s) object(%s) was not found",
                 _plugin_id.to_string().data(), _object_id.to_string().data()));
             return -1;
@@ -1003,7 +1003,7 @@ namespace internal {
 
             auto ec = resume(_plugin_id);
             if (ec) {
-                __log(mmpf_loglvl_warning, mm::c_format(256,
+                __log(mgpf_loglvl_warning, mm::c_format(256,
                     "The plugin(%s) object(%s) was not found",
                     _plugin_id.to_string().data(), _object_id.to_string().data()));
                 return ec;
@@ -1016,7 +1016,7 @@ namespace internal {
 		if (pluinst == nullptr)
 		{
 			locker.unlock();
-			__log(mmpf_loglvl_warning, mm::c_format(256,
+			__log(mgpf_loglvl_warning, mm::c_format(256,
 				"The plugin(%s) was not found",
 				_plugin_id.to_string().data()));
 			return -1;
@@ -1029,7 +1029,7 @@ namespace internal {
 
 		if (_adapter.app_type() != objparam->app_type_)
 		{
-			__log(mmpf_loglvl_warning, "The requested application type is inconsistent");
+			__log(mgpf_loglvl_warning, "The requested application type is inconsistent");
 			return -1;
 		}
 
@@ -1038,13 +1038,13 @@ namespace internal {
 		locker.unlock();
 
 		if (!objinst) {
-			__log(mmpf_loglvl_warning, mm::c_format(256,
+			__log(mgpf_loglvl_warning, mm::c_format(256,
 				"The plugin(%s) object(%s) was not found",
 				_plugin_id.to_string().data(), _object_id.to_string().data()));
 			return -1;
 		}
 
-		mmpf_obj_params_t object_params;
+		mgpf_obj_params_t object_params;
 
 		object_params.obj_id  = _object_id.bytes();
 		object_params.id_slen = _object_id.size();
@@ -1062,7 +1062,7 @@ namespace internal {
 				catch (...) {
 					// Plugin-module exception: report host-owned identifiers only.
 					try {
-						__log(mmpf_loglvl_warning, mm::c_format(256,
+						__log(mgpf_loglvl_warning, mm::c_format(256,
 							"Plugin destroy callback threw an exception; plugin(%s) object(%s)",
 							_plugin_id.to_string().data(), _object_id.to_string().data()));
 					}
@@ -1072,32 +1072,32 @@ namespace internal {
 			}
 		});
 		try {
-			object = objinst->cfunc_(&object_params, sizeof(mmpf_obj_params_t)
+			object = objinst->cfunc_(&object_params, sizeof(mgpf_obj_params_t)
 			);
 		}
 		catch (...) {
-			__log(mmpf_loglvl_warning, mm::c_format(256,
+			__log(mgpf_loglvl_warning, mm::c_format(256,
 				"Throw an exception when creating an plugin(%s) object(%s)",
 				_plugin_id.to_string().data(), _object_id.to_string().data()));
 			return -1;
 		}
 		if (!object) {
-			__log(mmpf_loglvl_warning, mm::c_format(256,
+			__log(mgpf_loglvl_warning, mm::c_format(256,
 				"The plugin(%s) object(%s) creation failed",
 				_plugin_id.to_string().data(), _object_id.to_string().data()));
 			return -1;
 		}
-		auto pointer = reinterpret_cast<mmpf_plugin_t*>(object);
+		auto pointer = reinterpret_cast<mgpf_plugin_t*>(object);
 
 		if (plugin_valid_fn_(pointer, _adapter.app_type().bytes(), _adapter.app_type().size()) != 0)
 		{
-			__log(mmpf_loglvl_warning, mm::c_format(256,
+			__log(mgpf_loglvl_warning, mm::c_format(256,
 				"Plugin(%s) object(%s) verification failed",
 				_plugin_id.to_string().data(), _object_id.to_string().data()));
 			return -1;
 		}
 
-		std::function<mmpf_destroy_func_t> destroy_catch_func = 
+		std::function<mgpf_destroy_func_t> destroy_catch_func = 
 			[dfunc = objinst->dfunc_, pluinst, w = weak_from_this(),
 			 plugin_id = _plugin_id.to_string(),
 			 object_id = _object_id.to_string()](void* _p)->integer_t
@@ -1116,7 +1116,7 @@ namespace internal {
 				// Plugin-module exception: never inspect what()/typeid here.
 				if (auto m = w.lock()) {
 					try {
-						m->__log(mmpf_loglvl_error, mm::c_format(256,
+						m->__log(mgpf_loglvl_error, mm::c_format(256,
 							"Plugin destroy callback threw an exception; plugin(%s) object(%s)",
 							plugin_id.data(), object_id.data()));
 					}
@@ -1153,7 +1153,7 @@ namespace internal {
             // factory passed in must be that very singleton.
             if (&_factory != &__object_factory::instance())
             {
-                __log(mmpf_loglvl_error,
+                __log(mgpf_loglvl_error,
                     "create_object: the factory instance must be Factory::instance()");
                 return std::make_tuple(
                     std::shared_ptr<typename __object_factory::derive_adapter_t>{}, errno_t(-1));
@@ -1315,12 +1315,12 @@ namespace internal {
                     it.second(_id, o.first);
                 }
 				catch (std::exception& ex) {
-					__log(mmpf_loglvl_warning, mm::c_format(256,
+					__log(mgpf_loglvl_warning, mm::c_format(256,
 						"Uninstall callback threw an exception; desc(%s), plugin(%s) object(%s)",
 						ex.what(), _id.data(), o.first.data()));
 				}
                 catch (...) {
-					__log(mmpf_loglvl_warning, mm::c_format(256,
+					__log(mgpf_loglvl_warning, mm::c_format(256,
 						"Uninstall callback threw an unknown exception; plugin(%s) object(%s)",
 						_id.data(), o.first.data()));
                 }
@@ -1375,7 +1375,7 @@ namespace internal {
         return oiit->second;
 	}
 
-	inline void manager::__log(mmpf_loglvl_e _lvl, const mm::string_view & _sv)
+	inline void manager::__log(mgpf_loglvl_e _lvl, const mm::string_view & _sv)
 	{
 		// Copy the handler under the lock and invoke the copy without it: the
 		// handler may call back into the manager.
@@ -1394,7 +1394,7 @@ namespace internal {
 	}
 
 	inline void manager::__provide_log(
-		const mm::string_view & _plugin_id, mmpf_loglvl_e _lvl, const mm::string_view & _sv)
+		const mm::string_view & _plugin_id, mgpf_loglvl_e _lvl, const mm::string_view & _sv)
 	{
 		__log(_lvl, mm::c_format(256, "[%s] %s", 
 			_plugin_id.to_string().data(), _sv.to_string().data()));
@@ -1407,22 +1407,22 @@ namespace internal {
 	}
 
 	inline void manager::__provide_log_callback(
-                mmpf_manage_ptr _manage, mmpf_loglvl_e _lvl, const uint8_t * _msg, mmint_t _msglen)
+                mgpf_manage_ptr _manage, mgpf_loglvl_e _lvl, const uint8_t * _msg, mmint_t _msglen)
 	{
 		if (!_manage)
 			return;
-		auto manage = reinterpret_cast<mmpf_manage_t*>(_manage);
+		auto manage = reinterpret_cast<mgpf_manage_t*>(_manage);
 		if (!manage->this_)
 			return;
 		manage->this_->__provide_log(manage->plugin_id_, _lvl, mm_view(_msg , _msglen));
 	}
 
 	inline manager::integer_t manager::__provide_invoke_callback(
-		mmpf_manage_ptr _manage, const uint8_t * _service_name, mmint_t _namelen, void * _service_params)
+		mgpf_manage_ptr _manage, const uint8_t * _service_name, mmint_t _namelen, void * _service_params)
 	{
 		if (!_manage)
 			return (MGEC__INVAL);
-		auto manage = reinterpret_cast<mmpf_manage_t*>(_manage);
+		auto manage = reinterpret_cast<mgpf_manage_t*>(_manage);
 		if (!manage->this_)
 			return (MGEC__INVAL);
 
@@ -1431,13 +1431,13 @@ namespace internal {
 	}
 
 	inline manager::integer_t manager::__provide_register_object_callback(
-                mmpf_manage_ptr _manage, const uint8_t * _object_id, mmint_t _id_strlen,
-                const mmpf_register_params_t * _params, mmint_t _struct_size
+                mgpf_manage_ptr _manage, const uint8_t * _object_id, mmint_t _id_strlen,
+                const mgpf_register_params_t * _params, mmint_t _struct_size
 	)
 	{
 		if (!_manage)
 			return (MGEC__INVAL);
-		auto manage = reinterpret_cast<mmpf_manage_t*>(_manage);
+		auto manage = reinterpret_cast<mgpf_manage_t*>(_manage);
 		if (!manage->this_)
 			return (MGEC__INVAL);
 
@@ -1447,11 +1447,11 @@ namespace internal {
 	}
 
 	inline manager::integer_t manager::__provide_register_plugin_info_callback(
-                mmpf_manage_ptr _manage, const mmpf_build_info_t * _info, mmint_t _struct_size)
+                mgpf_manage_ptr _manage, const mgpf_build_info_t * _info, mmint_t _struct_size)
 	{
 		if (!_manage)
 			return (MGEC__INVAL);
-		auto manage = reinterpret_cast<mmpf_manage_t*>(_manage);
+		auto manage = reinterpret_cast<mgpf_manage_t*>(_manage);
 		if (!manage->this_)
 			return (MGEC__INVAL);
 
@@ -1460,18 +1460,18 @@ namespace internal {
 	}
 
 	inline manager::integer_t manager::__provide_register_plugin_info(
-		const mm::string_view & _plugin_id, const mmpf_build_info_t* _info, mmint_t _struct_size)
+		const mm::string_view & _plugin_id, const mgpf_build_info_t* _info, mmint_t _struct_size)
 	{
 		if (_plugin_id.empty() || !_info)
 			return (MGEC__INVAL);
-		if (_struct_size <= 0 || static_cast<mmint_t>(sizeof(mmpf_build_info_t)) > _struct_size)
+		if (_struct_size <= 0 || static_cast<mmint_t>(sizeof(mgpf_build_info_t)) > _struct_size)
 			return (MGEC__INVAL);
 
-        mmpf_version_t version = MMPF_VER_NUMBER;
+        mgpf_version_t version = MGPF_VER_NUMBER;
 		if (MEGO__GET_VERSION_MAJOR(_info->version) != MEGO__GET_VERSION_MAJOR(version)
 			|| MEGO__GET_VERSION_MINOR(_info->version) > MEGO__GET_VERSION_MINOR(version))
 		{
-			__log(mmpf_loglvl_error, mm::c_format(256,
+			__log(mgpf_loglvl_error, mm::c_format(256,
 				"Plugin uses framework version incompatibility, "
 				"plugin use framework version(%lld), current framework version(%lld), plugin id(%s)",
 				int64_t(_info->version), int64_t(version), _plugin_id.to_string().data()
@@ -1495,17 +1495,17 @@ namespace internal {
 	
 	inline manager::integer_t manager::__provide_register_object(
 		const mm::string_view & _plugin_id, const mm::string_view & _object_id, 
-		const mmpf_register_params_t * _params, mmint_t _struct_size
+		const mgpf_register_params_t * _params, mmint_t _struct_size
 	)
 	{
 		if (_plugin_id.empty() || _object_id.empty())
 			return (MGEC__INVAL);
 		if (!_params || _struct_size <= 0 ||
-			static_cast<mmint_t>(sizeof(mmpf_register_params_t)) > _struct_size)
+			static_cast<mmint_t>(sizeof(mgpf_register_params_t)) > _struct_size)
 			return (MGEC__INVAL);
 		if (!_params->app_type || _params->app_type_slen == 0)
 		{
-			__log(mmpf_loglvl_warning, mm::c_format(256,
+			__log(mgpf_loglvl_warning, mm::c_format(256,
 				"The object(%s) registered by the plugin(%s) has an invalid application type",
 				_object_id.to_string().data(), _plugin_id.to_string().data()));
 			return (MGEC__INVAL);
@@ -1514,7 +1514,7 @@ namespace internal {
 		try {
 			if (!_params->create_func || !_params->destroy_func)
 			{
-				__log(mmpf_loglvl_warning, mm::c_format(256,
+				__log(mgpf_loglvl_warning, mm::c_format(256,
 					"The object(%s) creation function or destruction function registered by the plugin(%s) is empty",
 					_object_id.to_string().data(), _plugin_id.to_string().data()));
 				return (MGEC__INVAL);
@@ -1579,13 +1579,13 @@ namespace internal {
 		}
 		catch (std::exception & ex) {
 			// Host-side bookkeeping only: what() is safe here.
-			__log(mmpf_loglvl_error, mm::c_format(256,
+			__log(mgpf_loglvl_error, mm::c_format(256,
 				"Object registration bookkeeping failed; plugin(%s) object(%s), desc(%s)",
 				_plugin_id.to_string().data(), _object_id.to_string().data(), ex.what()));
 			return -1;
 		}
 		catch (...) {
-			__log(mmpf_loglvl_error, mm::c_format(256,
+			__log(mgpf_loglvl_error, mm::c_format(256,
 				"Object registration bookkeeping failed; plugin(%s) object(%s)",
 				_plugin_id.to_string().data(), _object_id.to_string().data()));
 			return -1;
@@ -1594,6 +1594,6 @@ namespace internal {
 	}
 
 }; // namespace internal
-}; // namespace mmpfpp
+}; // namespace mgpfpp
 
-#endif // !MMPFPP_INTERNAL_MANAGER_H_INCLUDED
+#endif // !MGPFPP_INTERNAL_MANAGER_H_INCLUDED
